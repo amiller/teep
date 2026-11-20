@@ -611,6 +611,7 @@ signing key to be the keyset entry of that suite. The field coverage is in
 
 **Pending:** receipt verification on `teep
 verify --reverify` (residual exposure 10), and NanoGPT forwarding E2EE v2, which
-it did not do on 2026-10-30 (residual exposure 9). If a provider passes on
-attested sessions, teep should verify them and move the core factors out of
-the allow-fail list for the models they cover.
+it did not do on 2026-10-30 (residual exposure 9). The audit of attested
+sessions does not move the core factors out of the allow-fail list: it
+checks other evidence with other policies (built-in measurement lists, the
+session nonce), and `aci_session_verified` lists those checks in its detail.
