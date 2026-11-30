@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/13rac1/teep/internal/attestation"
@@ -32,10 +31,10 @@ type ModelFields struct {
 type Model struct {
 	Fields  ModelFields
 	unknown []string
-	// ohttpKeyConfig is the JSON text of the entry's ohttp_key_config, empty
-	// when the member is null or missing. Teep does not verify it; Select
-	// compares it across the instances of one model.
-	ohttpKeyConfig string
+	ohttp   *OHTTP
+	// ohttpKeyConfig is nil when the member is null or missing. Teep does
+	// not verify it; Select compares it across the instances of one model.
+	ohttpKeyConfig *string
 	// composeManager is the entry's compose_manager_attestation as served,
 	// empty when absent. attestation.VerifyComposeManager verifies it.
 	composeManager []byte
@@ -43,24 +42,18 @@ type Model struct {
 
 // UnmarshalJSON validates the report and its typed nested evidence.
 func (m *Model) UnmarshalJSON(data []byte) error {
-	var fields ModelFields
-	unknown, err := Object(data, &fields, "model")
+	var wire struct {
+		ModelFields
+		ComposeManager   ComposeManager `json:"compose_manager_attestation,omitempty"`
+		OHTTPAttestation *OHTTP         `json:"ohttp_attestation,omitempty"`
+		OHTTPKeyConfig   *string        `json:"ohttp_key_config,omitempty"`
+	}
+	unknown, err := Object(data, &wire, "model", "ohttp_key_config", "compose_manager_attestation")
 	if err != nil {
 		return err
 	}
-	var keys struct {
-		OHTTPKeyConfig json.RawMessage `json:"ohttp_key_config,omitempty"`
-		ComposeManager ComposeManager  `json:"compose_manager_attestation,omitempty"`
-	}
-	if _, err := Object(data, &keys, "model", "ohttp_key_config", "compose_manager_attestation"); err != nil {
-		return err
-	}
-	ohttp := string(bytes.TrimSpace(keys.OHTTPKeyConfig))
-	if ohttp == "null" {
-		ohttp = ""
-	}
-	unknown = slices.DeleteFunc(unknown, func(f string) bool { return f == "model.compose_manager_attestation" })
-	*m = Model{Fields: fields, unknown: unknown, ohttpKeyConfig: ohttp, composeManager: []byte(keys.ComposeManager)}
+	*m = Model{Fields: wire.ModelFields, unknown: unknown, ohttp: wire.OHTTPAttestation,
+		ohttpKeyConfig: wire.OHTTPKeyConfig, composeManager: []byte(wire.ComposeManager)}
 	return nil
 }
 
@@ -71,7 +64,8 @@ func (m *Model) UnknownFields(path string) []string {
 		out = append(out, path+"."+strings.TrimPrefix(field, "model."))
 	}
 	out = append(out, m.Fields.Info.UnknownFields(path)...)
-	return append(out, m.Fields.EventLog.UnknownFields(path+".event_log")...)
+	out = append(out, m.Fields.EventLog.UnknownFields(path+".event_log")...)
+	return append(out, m.ohttp.UnknownFields(path)...)
 }
 
 // Models validates the bounded array before model selection.
@@ -207,11 +201,18 @@ func (m Models) checkInstances(idx []int) error {
 			!equalText(entry.Fields.SigningAlgo, first.Fields.SigningAlgo) {
 			return errors.New("instances hold different signing keys")
 		}
-		if !equalText(entry.ohttpKeyConfig, first.ohttpKeyConfig) {
+		if !equalOptionalText(entry.ohttpKeyConfig, first.ohttpKeyConfig) {
 			return errors.New("instances hold different OHTTP key configurations")
 		}
 	}
 	return nil
+}
+
+func equalOptionalText(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return equalText(*a, *b)
 }
 
 // maxInstanceIDBytes bounds a decoded instance id. A dstack instance id is

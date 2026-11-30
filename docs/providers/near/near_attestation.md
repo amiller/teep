@@ -104,6 +104,10 @@ is validated separately, not compared with a repeated model report. Auxiliary
 OHTTP objects have their own typed schemas; their presence does not authorize
 inference or replace the model and gateway checks. The compose-manager object
 is verified by its own factors, described next.
+An optional per-model `ohttp_key_config` must be a string or null. If a model
+has multiple instances, their decoded key configurations must agree.
+An NVIDIA EAT can omit per-GPU nonces. Each nonce it supplies must match the
+client nonce. Teep also checks the nonce in each signed GPU report.
 
 Exact-name and null-field handling use the shared
 [strict object decoder](../../../internal/jsonstrict/object.go). It re-encodes
