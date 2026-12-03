@@ -206,6 +206,13 @@ NanoGPT relay the compatibility route.
   compared today: `component_recognition` fails first because an ACI/1
   report has no model compose, and that factor is allowed to fail
   (residual exposure 6).
+- With `gateway_compose_hash_allow` or `gateway_compose_template_allow` set,
+  `gateway_compose_binding` also limits which compose the gateway may run
+  (the keys are in [measurement allowlists](../measurement_allowlists.md)).
+  The template rule accepts a release when the template, the launcher digest
+  and the gateway OS (MRTD, RTMR1, RTMR2) are listed, the quote is valid, and
+  GitHub shows the source commit on the default branch after
+  `gateway_min_commit`. Its limits are residual exposure 14.
 - The relayed NVIDIA evidence of NanoGPT: per-GPU cert chains and SPDM
   signatures verify, and the EAT nonce matches the client nonce. On
   2026-11-14, 2 of 7 NanoGPT ACI/1 models (TEE/gemma-4-31b-it,
@@ -500,6 +507,38 @@ date.
     to a TDX gateway. `intel_pcs_collateral` reads only the quote of the
     model's own CVM, and an ACI/1 report has none. A gateway on a revoked or out-of-date platform passes
     every enforced gateway factor; it still needs keys from an accepted KMS.
+
+14. **The compose template rule proves publication of the source, not its
+    content.** With `gateway_compose_template_allow`, teep accepts a gateway
+    whose source commit is on the default branch of the repository that the
+    compose names, after `gateway_min_commit`.
+    - **Who:** a party that can push to the default branch of
+      `Dstack-TEE/private-ai-gateway`, or that controls the launcher image
+      build.
+    - **What they do:** publish a commit that reads requests, or rebuild the
+      launcher, which builds the gateway from the commit at boot.
+    - **What they get:** a gateway that passes the rule with no change of
+      the teep table.
+    - **What stops it today:** nothing in teep. The rule does not show that
+      anyone reviewed the commit or that it is the newest; every commit after
+      the minimum passes, including each intermediate commit of a pull
+      request merged with a merge commit. The launcher digest is listed, but
+      the launcher image has not been rebuilt from source to that digest.
+
+    The template fixes the text of the pre-launch script, not the values it
+    reads. Each of the eleven recorded composes (testdata/aci_gateway)
+    appends the `ssh_authorized_keys` of `/dstack/user_config` to
+    `/home/root/.ssh/authorized_keys`, and writes `DSTACK_ROOT_PUBLIC_KEY`
+    and `DSTACK_AUTHORIZED_KEYS` there when set. These values are not part
+    of the app_compose, so neither the template nor MRConfigID fixes them.
+    The template does fix `allowed_envs`: the composes first seen from
+    20 Oct on, except that of 22 Oct, do not allow `DSTACK_ROOT_PUBLIC_KEY`,
+    and a template that allows it again is a new template.
+
+    A genuine quote is needed before teep sends a GitHub request, but the
+    host sets MRConfigID, so the operator can still make teep ask about
+    distinct commits; teep keeps each refusal for one minute and stops at
+    a rate limit answer, and an unconfirmed commit fails.
 
 ---
 
