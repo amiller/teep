@@ -234,7 +234,7 @@ func testStandaloneInference(ctx context.Context, opts *Options, route provider.
 	prov := &provider.Provider{Name: opts.ProviderName, E2EE: !nearTLSOnly(opts)}
 	switch opts.ProviderName {
 	case "nearcloud":
-		prov.Encryptor, prov.Preparer = neardirect.NewE2EE(), nearcloud.NewPreparer(opts.Provider.APIKey)
+		prov.Encryptor, prov.Preparer = nearcloud.NewEncryptor(opts.Provider.E2EEVersion), nearcloud.NewPreparer(opts.Provider.APIKey)
 	case "neardirect":
 		prov.Encryptor, prov.Preparer = neardirect.NewE2EE(), neardirect.NewPreparer(opts.Provider.APIKey)
 	case "tinfoil_v3_cloud", "tinfoil_v3_direct":
@@ -298,6 +298,9 @@ func testStandaloneInference(ctx context.Context, opts *Options, route provider.
 	if v2, ok := encrypted.Session.(*e2ee.ACIv2Session); ok && opts.ProviderName == "phalacloud" {
 		pr := &probeReceipt{client: client, route: route, pinned: pinned, requestHash: provider.ReceiptRequestHash(encrypted)}
 		return &standaloneProbe{e2ee: verifyPhalaProbe(ctx, opts, raw, resp, v2, pr)}, false, nil
+	}
+	if v4, ok := encrypted.Session.(*e2ee.NearV4Session); ok {
+		return &standaloneProbe{e2ee: verifyNearV4Stream(resp, v4)}, false, nil
 	}
 	return &standaloneProbe{e2ee: verifyE2EEStreamResponse(resp, encrypted.Session, opts.ProviderName)}, false, nil
 }

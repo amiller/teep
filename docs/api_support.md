@@ -327,6 +327,14 @@ key-retirement recovery is unsupported. See [NEAR routing and limitations](provi
 
 **E2EE field coverage:** Matches the shared NearAI tables above; score response `data[].score` is currently plaintext due to a known upstream NearAI limitation.
 
+**E2EE v4 (`e2ee_version = 4`):** With `e2ee_version = 4` in `[providers.nearcloud]`, teep uses NEAR E2EE v4 (nearai/inference-proxy `src/encryption_v4.rs`) in place of field-level encryption. The outer body is only `model`, `encrypted_request` and, for chat, `stream`. `encrypted_request` holds the whole client JSON, tools, tool results and sampling options included, Padme-padded and encrypted to the attested model key with X25519 + HKDF-SHA256 + XChaCha20-Poly1305. Its associated data binds the reply key (`X-Client-Pub-Key`), the endpoint path, the model and the stream flag. The headers are `X-Encryption-Version: 4`, `X-Signing-Algo: ed25519`, `X-Client-Pub-Key`, `X-Model-Pub-Key` and `X-No-Aliasing: true`.
+
+- The response key is derived from the request's X25519 shared secret and a response salt, so only a holder of the model key can produce a response that teep accepts. teep relays only the decrypted inner JSON. The plaintext metadata beside the ciphertext (`id`, `object`, `created`, `model`, `service_tier`, `usage`) is checked against that allowlist and dropped; any other key fails the response.
+- A stream is relayed event by event. Each event authenticates its sequence number and the response salt of the first event. teep sends `data: [DONE]` only after an authenticated end frame whose `chunk_count` equals the events relayed, and fails the stream on an authenticated abort frame, on a plaintext event, on data after the end frame, or on an upstream `[DONE]` without the end frame.
+- Chat requests without a `cache_salt` get a secret random one, generated once per teep process, inside the envelope. The model hashes it into the prefix-cache namespace together with the namespace header that the gateway chooses. Without it the gateway could send its own requests under a client's namespace header and read `cached_tokens` in their plaintext `usage` to learn whether a guessed prompt prefix is cached. The clients of one teep share the namespace.
+- v4 through the gateway covers chat, embeddings, image generation, rerank and score; score responses are encrypted like the others. Completions, responses, audio, image edits and privacy are refused with E2EE on.
+- The gateway still sees the model, the stream flag, both public keys, Padme-bucketed sizes, per-event timing and the plaintext `usage`.
+
 ---
 
 ### Chutes

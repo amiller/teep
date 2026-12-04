@@ -687,3 +687,20 @@ func verifyEHBPStreamResponse(resp *http.Response, session *e2ee.EHBPSession) *a
 		Detail:    fmt.Sprintf("EHBP X25519: %d chunks decrypted", chunkCount),
 	}
 }
+
+// verifyNearV4Stream reads a NEAR E2EE v4 probe stream: every event must
+// authenticate in order, and an authenticated end frame must count them.
+func verifyNearV4Stream(resp *http.Response, session *e2ee.NearV4Session) *attestation.E2EETestResult {
+	events := 0
+	err := e2ee.ReadNearV4Stream(resp.Body, session, func([]byte) error { events++; return nil })
+	if err == nil && events == 0 {
+		err = errors.New("no events")
+	}
+	if err != nil {
+		return &attestation.E2EETestResult{Attempted: true, Err: fmt.Errorf("E2EE v4 stream: %w", err)}
+	}
+	return &attestation.E2EETestResult{
+		Attempted: true,
+		Detail:    fmt.Sprintf("E2EE v4 ed25519: %d whole-event frames and the end frame (chunk_count %d) authenticated", events, events),
+	}
+}

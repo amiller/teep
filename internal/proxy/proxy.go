@@ -808,7 +808,7 @@ func fromConfig(
 		p.PrivacyRedactPath = "/v1/privacy/redact"
 		p.ImagesEditsPath = "/v1/images/edits"
 		p.ResponsesPath = "/v1/responses"
-		p.Encryptor = neardirect.NewE2EE()
+		p.Encryptor = nearcloud.NewEncryptor(cp.E2EEVersion)
 		rdVerifier := neardirect.ReportDataVerifier{}
 		p.Attester = nearcloud.NewAttester(cp.APIKey, offline)
 		p.Preparer = nearcloud.NewPreparer(cp.APIKey)
@@ -1990,7 +1990,7 @@ func e2eeConfirmed(session e2ee.Decryptor) bool {
 	return true
 }
 
-// decryptedFields returns the number of response fields that a NEAR session
+// decryptedFields returns the number of response fields (v4: frames) that a NEAR session
 // decrypted, and 0 for any other session. A request that the caller cancels
 // confirms E2EE only with a count above 0, so the sessions of other providers
 // never confirm it on a cancel. ACI/1 E2EE v2 is excluded although it counts
@@ -1998,7 +1998,10 @@ func e2eeConfirmed(session e2ee.Decryptor) bool {
 // canceled request may not complete. After a complete relay, e2eeConfirmed
 // decides instead.
 func decryptedFields(session e2ee.Decryptor) int64 {
-	if s, ok := session.(*e2ee.NearCloudSession); ok {
+	switch s := session.(type) {
+	case *e2ee.NearCloudSession:
+		return s.DecryptedFields()
+	case *e2ee.NearV4Session:
 		return s.DecryptedFields()
 	}
 	return 0
@@ -2657,6 +2660,12 @@ func (s *Server) logUpstreamRoundtripFailure(ctx context.Context, providerName, 
 func relayResponse(ctx context.Context, w http.ResponseWriter, body io.Reader,
 	session e2ee.Decryptor, meta *e2ee.ChutesE2EE, stream bool, endpoint e2ee.EndpointType,
 ) (e2ee.StreamStats, error) {
+	if v4, ok := session.(*e2ee.NearV4Session); ok {
+		if v4.Stream() != stream {
+			return e2ee.StreamStats{}, fmt.Errorf("%w: NEAR E2EE v4 stream flag differs from the request", e2ee.ErrRelayFailed)
+		}
+		return e2ee.RelayNearV4(ctx, w, body, v4)
+	}
 	switch {
 	case meta != nil && meta.Session != nil && stream:
 		return e2ee.RelayStreamChutes(ctx, w, body, meta.Session)

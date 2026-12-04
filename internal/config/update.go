@@ -85,13 +85,15 @@ type updateFile struct {
 }
 
 type updateProvider struct {
-	APIKey    string       `toml:"api_key,omitempty"`
-	APIKeyEnv string       `toml:"api_key_env,omitempty"`
-	BaseURL   string       `toml:"base_url,omitempty"`
-	E2EE      bool         `toml:"e2ee,omitempty"`
-	AllowFail []string     `toml:"allow_fail,omitempty"`
-	Enclaves  []string     `toml:"enclaves,omitempty"`
-	Policy    updatePolicy `toml:"policy,omitempty"`
+	APIKey    string `toml:"api_key,omitempty"`
+	APIKeyEnv string `toml:"api_key_env,omitempty"`
+	BaseURL   string `toml:"base_url,omitempty"`
+	E2EE      bool   `toml:"e2ee,omitempty"`
+	// E2EEVersion is kept so that an update does not drop a v4 choice.
+	E2EEVersion int          `toml:"e2ee_version,omitempty"`
+	AllowFail   []string     `toml:"allow_fail,omitempty"`
+	Enclaves    []string     `toml:"enclaves,omitempty"`
+	Policy      updatePolicy `toml:"policy,omitempty"`
 }
 
 type updatePolicy struct {

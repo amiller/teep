@@ -2097,3 +2097,29 @@ enclaves = ["m-inf16-0.tinfoil.containers.tinfoil.dev"]
 		t.Errorf("Load() err = %v, want enclaves refused for tinfoil_v3_cloud", err)
 	}
 }
+
+// e2ee_version = 4 reaches nearcloud with E2EE on; any other provider,
+// version, or E2EE off is refused.
+func TestLoadTOMLE2EEVersion(t *testing.T) {
+	unsetenv(t, "TEEP_LISTEN_ADDR")
+	unsetenv(t, "NEARAI_API_KEY")
+	path := writeConfigFile(t, "[providers.nearcloud]\napi_key = \"k\"\ne2ee = true\ne2ee_version = 4\n", 0o600)
+	setenv(t, "TEEP_CONFIG", path)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if got := cfg.Providers["nearcloud"].E2EEVersion; got != 4 {
+		t.Errorf("E2EEVersion = %d", got)
+	}
+	for _, body := range []string{
+		"[providers.nearcloud]\napi_key = \"k\"\ne2ee = true\ne2ee_version = 3\n",
+		"[providers.nearcloud]\napi_key = \"k\"\ne2ee_version = 4\n",
+		"[providers.neardirect]\napi_key = \"k\"\ne2ee = true\ne2ee_version = 4\n",
+	} {
+		setenv(t, "TEEP_CONFIG", writeConfigFile(t, body, 0o600))
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "e2ee_version") {
+			t.Errorf("Load(%q) err = %v, want e2ee_version refused", body, err)
+		}
+	}
+}
