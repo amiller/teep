@@ -1,0 +1,13 @@
+{
+  "provider": "tinfoil_v3_direct",
+  "model": "deepseek-v4-1-flash",
+  "nonce_hex": "8be67744a0b90100dce7401fed94bfc24751a8c180ee22ad7c5f8d5d51710032",
+  "captured_at": "2026-12-04T18:48:29.110494025Z",
+  "duration_ms": 2564,
+  "e2ee": {
+    "attempted": false,
+    "no_api_key": true,
+    "api_key_env": "TINFOIL_API_KEY",
+    "key_type": "x25519-hpke"
+  }
+}

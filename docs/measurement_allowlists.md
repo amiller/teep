@@ -495,6 +495,27 @@ platform version checks. Configure `gateway_mrtd_allow` if you want the
 release teep accepts pinned rather than provider-selected, as described under
 Code Measurement Verification above.
 
+### Config Projects (`tinfoil_v3_direct`)
+
+An enclave that serves v3 collateral carries the config it runs, endorsed by
+Tinfoil's public config registry. The registry endorses the configs of many
+projects with the same key, so the key alone does not say which workload the
+enclave runs. `config_project_allow` names the projects each model may run:
+
+```toml
+[providers.tinfoil_v3_direct]
+config_project_allow = { "deepseek-v4-1-flash" = ["tinfoil-inference/deepseek-v4-1-flash"] }
+```
+
+`org/project` accepts every revision of the project, and
+`org/project@revision` one revision. The model name is the one teep is asked
+for. The discovery endpoint reports a `project` and `revision` for each
+model, but teep does not use them: the router is not trusted. A model with no
+entry fails `sigstore_code_verified` on an enclave that serves v3 collateral.
+The field is accepted only in `[providers.tinfoil_v3_direct]`, next to
+`enclaves`. SEE:
+`docs/providers/tinfoil/tinfoil_support.md` § Config Collateral.
+
 ## Related Documentation
 
 - `docs/attestation_gaps/dstack_integrity.md` — analysis of the dstack

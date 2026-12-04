@@ -2123,3 +2123,43 @@ func TestLoadTOMLE2EEVersion(t *testing.T) {
 		}
 	}
 }
+
+// config_project_allow reaches tinfoil_v3_direct and is refused elsewhere
+// and in malformed form.
+func TestLoadTOMLConfigProjectAllow(t *testing.T) {
+	unsetenv(t, "TEEP_LISTEN_ADDR")
+	unsetenv(t, "TINFOIL_API_KEY")
+	const provider = `
+[providers.%s]
+api_key = "k"
+base_url = "https://inference.tinfoil.sh"
+config_project_allow = %s
+`
+	load := func(name, value string) (*Config, error) {
+		setenv(t, "TEEP_CONFIG", writeConfigFile(t, fmt.Sprintf(provider, name, value), 0o600))
+		return Load()
+	}
+	cfg, err := load("tinfoil_v3_direct", `{ "m" = ["tinfoil-inference/m", "tinfoil-inference/n@v0.0.16"] }`)
+	if err != nil {
+		t.Fatalf("Load() error: %v", err)
+	}
+	if got := cfg.Providers["tinfoil_v3_direct"].ConfigProjectAllow["m"]; len(got) != 2 || got[1] != "tinfoil-inference/n@v0.0.16" {
+		t.Errorf("ConfigProjectAllow[m] = %v", got)
+	}
+	for _, tc := range []struct{ name, value, want string }{
+		{"tinfoil_v3_cloud", `{ "m" = ["tinfoil-inference/m"] }`, "only tinfoil_v3_direct verifies Tinfoil configs"},
+		{"tinfoil_v3_direct", `{ "m" = [] }`, "is set but empty"},
+		{"tinfoil_v3_direct", `{ "m" = ["tinfoil-inference"] }`, "is not org/project"},
+		{"tinfoil_v3_direct", `{ "m" = ["Tinfoil/m"] }`, "is not org/project"},
+		{"tinfoil_v3_direct", `{ "m" = ["tinfoil-inference/m@"] }`, "is not org/project"},
+		{"tinfoil_v3_direct", `{ "m" = ["tinfoil-inference/m/v1"] }`, "is not org/project"},
+	} {
+		if _, err := load(tc.name, tc.value); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s %s: Load() err = %v, want %q", tc.name, tc.value, err, tc.want)
+		}
+	}
+	setenv(t, "TEEP_CONFIG", writeConfigFile(t, "[policy]\nconfig_project_allow = { \"m\" = [\"tinfoil-inference/m\"] }\n", 0o600))
+	if _, err := Load(); err == nil {
+		t.Error("config_project_allow in [policy] was accepted")
+	}
+}

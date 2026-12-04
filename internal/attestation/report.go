@@ -681,11 +681,16 @@ var TinfoilCloudDefaultAllowFail = []string{
 // per-model enclave exposes the hardware platform measurements (MRTD + RTMR0
 // for TDX) that must match the Sigstore-signed platform release in
 // tinfoilsh/cvmimage, and the cloud router exposes none.
+// nvidia_nonce_client_bound and nvidia_nras_verified were inapplicable to
+// Tinfoil before teep read the GPU evidence of an enclave. They are allowed
+// to fail until a separate change enforces them.
 var TinfoilDirectDefaultAllowFail = []string{
 	FactorCPUIDRegistry,
 	FactorIntelPCSCollateral,
 	FactorNVSwitchBinding,
 	FactorComponentRecognition,
+	FactorNvidiaClientNonce,
+	FactorNvidiaNRAS,
 }
 
 // VeniceACIDefaultAllowFail is the default allow_fail list for the ACI/1
@@ -1087,6 +1092,11 @@ type TinfoilSupplyChainResult struct {
 	// Empty when not applicable (SEV-SNP) or when no match found.
 	HWMatch    string
 	HWMatchErr error
+
+	// WeightsDetail names the model packs of an endorsed config (v3
+	// collateral only). Empty for v2 collateral, whose code release covers
+	// the weights, and when the config names no model.
+	WeightsDetail string
 
 	// GPUHashBound is true when GPU evidence hash was verified in REPORTDATA.
 	GPUHashBound bool
@@ -2470,6 +2480,12 @@ func evalMeasuredModelWeights(in *ReportInput) []FactorResult {
 	// measurement. If Sigstore + code measurements pass, model weights are
 	// transitively authenticated via the dm-verity chain.
 	if in.TinfoilSC != nil && in.TinfoilSC.SigstoreVerified && in.TinfoilSC.CodeMatch && hasCoreQuote(in) {
+		if in.Raw != nil && in.Raw.TinfoilConfig != nil {
+			if in.TinfoilSC.WeightsDetail == "" {
+				return factor(TierSupplyChain, FactorMeasuredWeights, Fail, "the endorsed config names no model pack")
+			}
+			return factor(TierSupplyChain, FactorMeasuredWeights, Pass, in.TinfoilSC.WeightsDetail)
+		}
 		return factor(TierSupplyChain, FactorMeasuredWeights, Pass,
 			"model weights transitively authenticated via Sigstore + dm-verity code measurements")
 	}

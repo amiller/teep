@@ -46,7 +46,7 @@ func validTDXForPolicy() *attestation.TDXVerifyResult {
 
 func TestCheckTDXPolicy_Valid(t *testing.T) {
 	tdx := validTDXForPolicy()
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if err := result.Err(); err != nil {
 		t.Errorf("unexpected policy error: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestCheckTDXPolicy_Valid(t *testing.T) {
 func TestCheckTDXPolicy_WrongTDAttributes(t *testing.T) {
 	tdx := validTDXForPolicy()
 	binary.LittleEndian.PutUint64(tdx.TDAttributes, 0xFFFF)
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if result.TDAttributesErr == nil {
 		t.Error("expected TDAttributesErr for wrong TD_ATTRIBUTES")
 	}
@@ -64,7 +64,7 @@ func TestCheckTDXPolicy_WrongTDAttributes(t *testing.T) {
 func TestCheckTDXPolicy_WrongXFAM(t *testing.T) {
 	tdx := validTDXForPolicy()
 	binary.LittleEndian.PutUint64(tdx.XFAM, 0xFFFF)
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if result.XFAMErr == nil {
 		t.Error("expected XFAMErr for wrong XFAM")
 	}
@@ -73,7 +73,7 @@ func TestCheckTDXPolicy_WrongXFAM(t *testing.T) {
 func TestCheckTDXPolicy_EmptyTDAttributes(t *testing.T) {
 	tdx := validTDXForPolicy()
 	tdx.TDAttributes = nil
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if result.TDAttributesErr == nil {
 		t.Error("expected TDAttributesErr for empty TD_ATTRIBUTES")
 	}
@@ -82,7 +82,7 @@ func TestCheckTDXPolicy_EmptyTDAttributes(t *testing.T) {
 func TestCheckTDXPolicy_NonZeroMRConfigID(t *testing.T) {
 	tdx := validTDXForPolicy()
 	tdx.MRConfigID[0] = 0xFF
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if result.MRConfigIDErr == nil {
 		t.Error("expected MRConfigIDErr for non-zero MR_CONFIG_ID")
 	}
@@ -91,7 +91,7 @@ func TestCheckTDXPolicy_NonZeroMRConfigID(t *testing.T) {
 func TestCheckTDXPolicy_NonZeroMROwner(t *testing.T) {
 	tdx := validTDXForPolicy()
 	tdx.MROwner[0] = 0xFF
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if result.MROwnerErr == nil {
 		t.Error("expected MROwnerErr for non-zero MR_OWNER")
 	}
@@ -100,7 +100,7 @@ func TestCheckTDXPolicy_NonZeroMROwner(t *testing.T) {
 func TestCheckTDXPolicy_NonZeroMROwnerConfig(t *testing.T) {
 	tdx := validTDXForPolicy()
 	tdx.MROwnerConfig[0] = 0xFF
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if result.MROwnerConfigErr == nil {
 		t.Error("expected MROwnerConfigErr for non-zero MR_OWNER_CONFIG")
 	}
@@ -109,7 +109,7 @@ func TestCheckTDXPolicy_NonZeroMROwnerConfig(t *testing.T) {
 func TestCheckTDXPolicy_NonZeroRTMR3(t *testing.T) {
 	tdx := validTDXForPolicy()
 	tdx.RTMRs[3][0] = 0xFF
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if result.RTMR3Err == nil {
 		t.Error("expected RTMR3Err for non-zero RTMR3")
 	}
@@ -119,7 +119,7 @@ func TestCheckTDXPolicy_LowTeeTCBSVN(t *testing.T) {
 	tdx := validTDXForPolicy()
 	tdx.TeeTCBSVN = []byte{0x02, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if result.TeeTCBSVNErr == nil {
 		t.Error("expected TeeTCBSVNErr for low TEE_TCB_SVN")
 	}
@@ -128,7 +128,7 @@ func TestCheckTDXPolicy_LowTeeTCBSVN(t *testing.T) {
 func TestCheckTDXPolicy_EmptyTeeTCBSVN(t *testing.T) {
 	tdx := validTDXForPolicy()
 	tdx.TeeTCBSVN = nil
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if result.TeeTCBSVNErr == nil {
 		t.Error("expected TeeTCBSVNErr for empty TEE_TCB_SVN")
 	}
@@ -138,7 +138,7 @@ func TestCheckTDXPolicy_HigherTeeTCBSVN(t *testing.T) {
 	tdx := validTDXForPolicy()
 	tdx.TeeTCBSVN = []byte{0x05, 0x02, 0x03, 0x01, 0x00, 0x00, 0x00, 0x00,
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if result.TeeTCBSVNErr != nil {
 		t.Errorf("unexpected TeeTCBSVNErr: %v", result.TeeTCBSVNErr)
 	}
@@ -147,7 +147,7 @@ func TestCheckTDXPolicy_HigherTeeTCBSVN(t *testing.T) {
 func TestCheckTDXPolicy_MRSeamMismatch(t *testing.T) {
 	tdx := validTDXForPolicy()
 	tdx.MRSeam = bytes.Repeat([]byte{0xBB}, 48)
-	result := CheckTDXPolicy(tdx, testMRSeamAllow)
+	result := CheckTDXPolicy(tdx, testMRSeamAllow, nil)
 	if result.MRSeamErr == nil {
 		t.Error("expected MRSeamErr for MR_SEAM not in allowlist")
 	}
@@ -155,7 +155,7 @@ func TestCheckTDXPolicy_MRSeamMismatch(t *testing.T) {
 
 func TestCheckTDXPolicy_EmptyMRSeamAllow(t *testing.T) {
 	tdx := validTDXForPolicy()
-	result := CheckTDXPolicy(tdx, nil)
+	result := CheckTDXPolicy(tdx, nil, nil)
 	if result.MRSeamErr == nil {
 		t.Error("expected MRSeamErr for empty allowlist")
 	}

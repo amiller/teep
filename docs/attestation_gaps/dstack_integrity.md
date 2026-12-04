@@ -405,4 +405,4 @@ With authenticated measurement manifests in place, teep could:
 
 That is the end state teep needs: fail-closed verification of both the **boot image** and the **application payload**, with measurement baselines that update reliably when providers roll out infrastructure changes.
 
-For the Tinfoil V3 model specifically, the `sigstore_code_verified` factor covers the entire boot chain through a single verification step, replacing manual `mrseam_allow`, `mrtd_allow`, and `rtmr0_allow`–`rtmr2_allow` configuration. Dstack providers that adopt a similar Sigstore-based publication model would close the same gap.
+For Tinfoil V3 on TDX, teep still checks `MRSEAM` against the dstack list, and checks `MRTD` and `RTMR0` under `tee_boot_config` against the platform endorsements of the `tinfoilsh/cvmimage` release that the enclave names; `sigstore_code_verified` covers the code measurements. Dstack providers that adopt a similar Sigstore-based publication model would close the same gap.

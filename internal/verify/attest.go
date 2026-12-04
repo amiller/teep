@@ -270,6 +270,7 @@ func verifyTinfoilSupplyChain(
 	tdxResult *attestation.TDXVerifyResult,
 	sevResult *attestation.SEVVerifyResult,
 	providerName, modelName string,
+	projects []string,
 	policy attestation.MeasurementPolicy,
 	offline bool,
 	client *http.Client,
@@ -297,7 +298,7 @@ func verifyTinfoilSupplyChain(
 	} else if client == nil {
 		client = config.NewAttestationClient(false)
 	}
-	return tinfoil.VerifySupplyChain(ctx, client, raw, sigstoreRepo, tdxResult, sevResult, policy.MRSeamAllow, now)
+	return tinfoil.VerifySupplyChain(ctx, client, raw, sigstoreRepo, projects, tdxResult, sevResult, policy.MRSeamAllow, now)
 }
 
 // truncTo returns the first n characters of s, or s itself if shorter.

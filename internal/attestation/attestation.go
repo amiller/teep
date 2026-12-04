@@ -94,6 +94,30 @@ type TinfoilRelease struct {
 	Freshness []byte
 }
 
+// TinfoilConfigCollateral is the collateral of a Tinfoil document whose
+// collateral_format is attestation-collaterals/v3: a config that a Tinfoil
+// config registry endorses, the runtime image the config names, the platform
+// endorsements, and the build attestation of each container image. Every
+// value is unauthenticated until tinfoil.VerifySupplyChain verifies it.
+type TinfoilConfigCollateral struct {
+	Config       []byte // config_base64: the bytes whose SHA-256 is MR_CONFIG_ID[0:32]
+	ConfigRef    string // endorsement_ref: "sha256:" + SHA-256 of the DSSE PAE of the statement
+	ConfigBundle []byte // the registry's Sigstore bundle
+	ConfigIssuer []byte // DER issuer certificate of the registry signing certificate
+
+	// Runtime and Platform name the releases; their Freshness is a Tinfoil
+	// artifact-freshness approval. RuntimeBundle and PlatformBundle are the
+	// Sigstore bundles of the releases, which the enclave serves.
+	Runtime         TinfoilRelease
+	RuntimeManifest []byte
+	RuntimeBundle   []byte
+	Platform        TinfoilRelease
+	PlatformBundle  []byte
+
+	// Containers maps a lowercase hex image digest to its build attestation.
+	Containers map[string][]byte
+}
+
 // EventLogEntry is one entry in the TDX event log — a RTMR extend event.
 // The JSON tags match both Venice and NEAR AI attestation response formats.
 type EventLogEntry struct {
@@ -247,6 +271,10 @@ type RawAttestation struct {
 	// its Sigstore bundle and the repo's release list.
 	TinfoilCodeRelease     TinfoilRelease `json:"-"`
 	TinfoilPlatformRelease TinfoilRelease `json:"-"`
+
+	// TinfoilConfig is the config collateral of a v3-collateral document.
+	// Nil for other documents.
+	TinfoilConfig *TinfoilConfigCollateral `json:"-"`
 
 	// ACI/1-specific fields — populated by the Venice ACI/1 parser
 	// (internal/provider/aci/aci.go). ACI/1 publishes no manifest for

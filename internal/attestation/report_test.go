@@ -614,6 +614,23 @@ func TestEvalResponseSchema_TinfoilEnforced(t *testing.T) {
 	}
 }
 
+func TestTinfoilDirectNewNvidiaFactorsAllowed(t *testing.T) {
+	for _, f := range []string{FactorNvidiaClientNonce, FactorNvidiaNRAS} {
+		if !slices.Contains(TinfoilDirectDefaultAllowFail, f) {
+			t.Errorf("%s is enforced in TinfoilDirectDefaultAllowFail", f)
+		}
+	}
+	nonce := NewNonce()
+	raw := buildMinimalRaw(nonce, validSigningKey(t))
+	raw.NvidiaPayload = `{"arch":"BLACKWELL"}`
+	report := BuildReport(&ReportInput{Provider: "tinfoil", Model: "m", Raw: raw, Nonce: nonce, AllowFail: TinfoilDirectDefaultAllowFail})
+	for _, f := range report.Factors {
+		if (f.Name == FactorNvidiaClientNonce || f.Name == FactorNvidiaNRAS) && (f.Status == Pass || f.Enforced) {
+			t.Errorf("%s is enforced in the tinfoil_v3_direct report", f.Name)
+		}
+	}
+}
+
 func TestEvalResponseSchema_OtherProvidersAllowFail(t *testing.T) {
 	// FactorResponseSchema should be in allow_fail lists (warn-and-continue
 	// behavior).
@@ -4830,6 +4847,23 @@ func TestEvalMeasuredModelWeights_Tinfoil(t *testing.T) {
 			SigstoreVerified: true,
 			CodeMatch:        false,
 		})
+		assertSingleFactor(t, evalMeasuredModelWeights(in), Fail)
+	})
+
+	// With v3 collateral the detail names the model packs of the endorsed
+	// config, and a config without one fails.
+	t.Run("config_collateral", func(t *testing.T) {
+		in := withCoreQuote(buildTinfoilInput(&TinfoilSupplyChainResult{
+			SigstoreVerified: true,
+			CodeMatch:        true,
+			WeightsDetail:    "the endorsed config names model pack(s) m",
+		}))
+		in.Raw.TinfoilConfig = &TinfoilConfigCollateral{}
+		f := assertSingleFactor(t, evalMeasuredModelWeights(in), Pass)
+		if f.Detail != in.TinfoilSC.WeightsDetail {
+			t.Errorf("detail %q", f.Detail)
+		}
+		in.TinfoilSC.WeightsDetail = ""
 		assertSingleFactor(t, evalMeasuredModelWeights(in), Fail)
 	})
 }

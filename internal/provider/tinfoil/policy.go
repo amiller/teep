@@ -102,15 +102,21 @@ var directModelRepos = func() []string {
 	return repos
 }()
 
+// ContainerRepo is the GitHub repository whose release workflow builds the
+// inference container images that the endorsed configs of v3 collateral
+// require.
+const ContainerRepo = "tinfoilsh/inference"
+
 // DirectSupplyChainPolicy returns the supply chain policy for the
 // tinfoil_v3_direct provider: the known per-model enclave repos
-// (directModelRepos) plus the hardware measurement allowlist repo. Each call
-// returns a new policy; the package has no shared mutable state.
+// (directModelRepos), the runtime and platform repo, and the container image
+// repo. Each call returns a new policy; the package has no shared mutable
+// state.
 func DirectSupplyChainPolicy() *attestation.SupplyChainPolicy {
-	images := make([]attestation.ImageProvenance, 0, len(directModelRepos)+1)
+	images := make([]attestation.ImageProvenance, 0, len(directModelRepos)+2)
 	for _, repo := range directModelRepos {
 		images = append(images, tinfoilImage(repo))
 	}
-	images = append(images, tinfoilImage(PlatformRepo))
+	images = append(images, tinfoilImage(PlatformRepo), tinfoilImage(ContainerRepo))
 	return &attestation.SupplyChainPolicy{Images: images, OrgSigner: orgSigner()}
 }

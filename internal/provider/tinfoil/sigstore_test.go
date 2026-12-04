@@ -3,9 +3,11 @@ package tinfoil
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -204,12 +206,14 @@ func TestCheckWitness(t *testing.T) {
 		signedAt time.Time
 		want     string
 	}{
-		"stale":        {ok, now.Add(-FreshnessWindow - time.Minute), "outside"},
-		"future":       {ok, now.Add(2 * time.Hour), "outside"},
-		"other tag":    {witnessPredicate(rel.Repo, "v0.0.9+b300", digest), now, "not this release"},
-		"other repo":   {witnessPredicate("tinfoilsh/confidential-y", rel.Tag, digest), now, "not this release"},
-		"other digest": {witnessPredicate(rel.Repo, rel.Tag, strings.Repeat("cd", 32)), now, "not this release"},
-		"not json":     {[]byte("x"), now, "unmarshal"},
+		"stale":          {ok, now.Add(-FreshnessWindow - time.Minute), "outside"},
+		"future":         {ok, now.Add(2 * time.Hour), "outside"},
+		"other tag":      {witnessPredicate(rel.Repo, "v0.0.9+b300", digest), now, "not this release"},
+		"other repo":     {witnessPredicate("tinfoilsh/confidential-y", rel.Tag, digest), now, "not this release"},
+		"other digest":   {witnessPredicate(rel.Repo, rel.Tag, strings.Repeat("cd", 32)), now, "not this release"},
+		"not json":       {[]byte("x"), now, "unmarshal"},
+		"unknown member": {[]byte(strings.Replace(string(ok), `"commit"`, `"extra":1,"commit"`, 1)), now, "schema mismatch"},
+		"absent member":  {[]byte(strings.Replace(string(ok), `"commit":"005539a0",`, ``, 1)), now, "schema mismatch"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := checkWitness(tc.pred, rel, tc.signedAt, now)
@@ -228,23 +232,21 @@ func TestCheckFreshness_NoWitness(t *testing.T) {
 	}
 }
 
-// The release an enclave names must be in the repo teep expects, and an
-// enclave that names none fails. Both return before any fetch.
-func TestVerifyNamedRelease_Rejects(t *testing.T) {
-	sv := &SigstoreVerifier{}
-	digest := strings.Repeat("ab", 32)
-	for name, tc := range map[string]struct {
-		rel  attestation.TinfoilRelease
-		want string
-	}{
-		"absent":     {attestation.TinfoilRelease{}, "names no code release"},
-		"other repo": {attestation.TinfoilRelease{Repo: "tinfoilsh/confidential-other", Tag: "v1.0.0", Digest: digest}, "want tinfoilsh/confidential-x"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, _, _, err := verifyNamedRelease(context.Background(), sv, tc.rel, "code", "tinfoilsh/confidential-x", time.Now())
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("verifyNamedRelease err = %v, want one containing %q", err, tc.want)
-			}
-		})
+// A release without a freshness witness fails before teep fetches its
+// bundle.
+func TestVerifyRelease_NoWitnessNoRequest(t *testing.T) {
+	var requests atomic.Int64
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		requests.Add(1)
+		return nil, errors.New("no network in this test")
+	})}
+	rel := attestation.TinfoilRelease{Repo: "tinfoilsh/confidential-x", Tag: "v1.0.0", Digest: strings.Repeat("ab", 32)}
+	_, _, _, err := NewSigstoreVerifier(client).VerifyRelease(context.Background(), rel, time.Now())
+	if err == nil || !strings.Contains(err.Error(), "no freshness witness") || requests.Load() != 0 {
+		t.Errorf("err = %v after %d requests, want the missing witness and no request", err, requests.Load())
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

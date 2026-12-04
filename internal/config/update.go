@@ -94,6 +94,8 @@ type updateProvider struct {
 	AllowFail   []string     `toml:"allow_fail,omitempty"`
 	Enclaves    []string     `toml:"enclaves,omitempty"`
 	Policy      updatePolicy `toml:"policy,omitempty"`
+
+	ConfigProjectAllow map[string][]string `toml:"config_project_allow,omitempty"`
 }
 
 type updatePolicy struct {

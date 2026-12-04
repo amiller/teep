@@ -49,6 +49,11 @@ api_key_env = "TINFOIL_API_KEY"
 e2ee = true
 # Optional: send requests only to these enclave domains of the model.
 # enclaves = ["deepseek-v4-1-flash-inf16-0.tinfoil.containers.tinfoil.dev"]
+# Enclaves that serve v3 collateral run a config that Tinfoil's registry
+# endorses. Name the config projects each model may run: "org/project" for
+# every revision, "org/project@revision" for one. A model with no entry fails
+# supply chain verification on such an enclave.
+# config_project_allow = { "deepseek-v4-1-flash" = ["tinfoil-inference/deepseek-v4-1-flash"] }
 
 # ---------------------------------------------------------------------------
 # Global Policy

@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -118,6 +119,10 @@ type ProviderConfig struct {
 	AllowFail   []string     `toml:"allow_fail"`
 	Enclaves    []string     `toml:"enclaves"`
 	Policy      PolicyConfig `toml:"policy"`
+
+	// ConfigProjectAllow maps a tinfoil_v3_direct model to the Tinfoil config
+	// projects its enclaves may run (SEE: ValidateConfigProject).
+	ConfigProjectAllow map[string][]string `toml:"config_project_allow"`
 }
 
 // PolicyConfig holds the optional [policy] section from the TOML file.
@@ -168,6 +173,11 @@ type Provider struct {
 	// Enclaves, for tinfoil_v3_direct, restricts requests to these enclave
 	// domains of the model. Empty means every enclave Tinfoil lists.
 	Enclaves []string
+
+	// ConfigProjectAllow, for tinfoil_v3_direct, maps a model to the Tinfoil
+	// config projects that its enclaves may run: "org/project" for every
+	// revision, "org/project@revision" for one.
+	ConfigProjectAllow map[string][]string
 }
 
 // Config is the fully resolved runtime configuration for the teep proxy.
@@ -376,6 +386,19 @@ func loadTOML(cfg *Config, path string) error {
 		if meta.IsDefined("providers", name, "e2ee_version") && (name != "nearcloud" || pc.E2EEVersion != 4 || !pc.E2EE) {
 			return fmt.Errorf("providers.%s.e2ee_version: only nearcloud with e2ee = true selects a version, and the only version is 4", name)
 		}
+		if meta.IsDefined("providers", name, "config_project_allow") && name != "tinfoil_v3_direct" {
+			return fmt.Errorf("providers.%s.config_project_allow: only tinfoil_v3_direct verifies Tinfoil configs", name)
+		}
+		for model, projects := range pc.ConfigProjectAllow {
+			if len(projects) == 0 {
+				return fmt.Errorf("providers.%s.config_project_allow.%s is set but empty", name, model)
+			}
+			for _, project := range projects {
+				if err := ValidateConfigProject(project); err != nil {
+					return fmt.Errorf("providers.%s.config_project_allow.%s: %w", name, model, err)
+				}
+			}
+		}
 
 		// Parse per-provider allow_fail list.
 		// Use meta.IsDefined to distinguish "not set" from explicitly empty
@@ -458,6 +481,24 @@ func buildMeasurementPolicy(p *PolicyConfig) (attestation.MeasurementPolicy, err
 	}
 
 	return out, nil
+}
+
+var (
+	configSlugRE     = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	configRevisionRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+)
+
+// ValidateConfigProject checks one config_project_allow entry: "org/project"
+// accepts every revision of a Tinfoil config project, "org/project@revision"
+// one revision. The names follow Tinfoil's config registry.
+func ValidateConfigProject(entry string) error {
+	project, revision, hasRevision := strings.Cut(entry, "@")
+	org, name, ok := strings.Cut(project, "/")
+	if !ok || len(org) > 63 || len(name) > 63 || !configSlugRE.MatchString(org) || !configSlugRE.MatchString(name) ||
+		(hasRevision && !configRevisionRE.MatchString(revision)) {
+		return fmt.Errorf("config project %q is not org/project or org/project@revision", entry)
+	}
+	return nil
 }
 
 func buildGatewayMeasurementPolicy(p *PolicyConfig) (attestation.MeasurementPolicy, error) {
@@ -661,6 +702,7 @@ func resolveProvider(name string, pc *ProviderConfig) *Provider {
 		E2EE:        pc.E2EE,
 		E2EEVersion: pc.E2EEVersion,
 		Enclaves:    pc.Enclaves,
+		ConfigProjectAllow: pc.ConfigProjectAllow,
 	}
 }
 

@@ -2,6 +2,7 @@ package tinfoil
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/13rac1/teep/internal/attestation"
+	"github.com/13rac1/teep/internal/jsonstrict"
 	"github.com/13rac1/teep/internal/provider"
 	"github.com/13rac1/teep/internal/tlsct"
 	"github.com/sigstore/sigstore-go/pkg/bundle"
@@ -92,7 +94,9 @@ type freshnessPredicate struct {
 	Endorses struct {
 		Repo    string `json:"repo"`
 		Tag     string `json:"tag"`
+		Commit  string `json:"commit"`
 		Subject struct {
+			Name   string `json:"name"`
 			Digest string `json:"digest"`
 		} `json:"subject"`
 	} `json:"endorses"`
@@ -114,6 +118,9 @@ type freshnessPredicate struct {
 // must verify and be signed within FreshnessWindow of now, so an enclave
 // cannot name a release Tinfoil stopped witnessing more than a window ago.
 func (sv *SigstoreVerifier) VerifyRelease(ctx context.Context, rel attestation.TinfoilRelease, now time.Time) (predicateBytes []byte, predicateType string, signer SignerIdentity, err error) {
+	if len(rel.Freshness) == 0 {
+		return nil, "", SignerIdentity{}, fmt.Errorf("release %s@%s: the enclave serves no freshness witness", rel.Repo, rel.Tag)
+	}
 	predicateBytes, predicateType, signer, err = sv.fetchAndVerifyAttestation(ctx, rel.Repo, rel.Digest)
 	if err != nil {
 		return nil, "", SignerIdentity{}, err
@@ -147,11 +154,16 @@ func (sv *SigstoreVerifier) checkFreshness(ctx context.Context, rel attestation.
 // checkWitness checks a verified freshness witness's predicate and age.
 func checkWitness(predicateBytes []byte, rel attestation.TinfoilRelease, signedAt, now time.Time) error {
 	var pred freshnessPredicate
-	if err := json.Unmarshal(predicateBytes, &pred); err != nil {
+	unknown, missing, err := jsonstrict.Unmarshal(predicateBytes, &pred)
+	if err != nil {
 		return fmt.Errorf("unmarshal freshness witness: %w", err)
 	}
+	if len(unknown) > 0 || len(missing) > 0 {
+		return fmt.Errorf("freshness witness schema mismatch: unexpected %v, absent %v", unknown, missing)
+	}
 	e := pred.Endorses
-	if pred.Format != PredicateFreshnessWitness || e.Repo != rel.Repo || e.Tag != rel.Tag || e.Subject.Digest != "sha256:"+rel.Digest {
+	if pred.Format != PredicateFreshnessWitness || e.Repo != rel.Repo || e.Tag != rel.Tag ||
+		subtle.ConstantTimeCompare([]byte(e.Subject.Digest), []byte("sha256:"+rel.Digest)) != 1 {
 		return fmt.Errorf("freshness witness endorses %s@%s (%s), not this release", e.Repo, e.Tag, e.Subject.Digest)
 	}
 	if age := now.Sub(signedAt); age > FreshnessWindow || age < -time.Hour {
@@ -185,58 +197,9 @@ func (sv *SigstoreVerifier) fetchAndVerifyAttestation(ctx context.Context, repo,
 // returns the in-toto predicate, the signer, and the earliest verified
 // signing timestamp.
 func (sv *SigstoreVerifier) verifyBundle(ctx context.Context, bundleJSON []byte, digest, sanPattern string) (predicateBytes []byte, predicateType string, signer SignerIdentity, signedAt time.Time, err error) {
-	var b bundle.Bundle
-	if err := b.UnmarshalJSON(bundleJSON); err != nil {
-		return nil, "", SignerIdentity{}, time.Time{}, fmt.Errorf("parse DSSE bundle: %w", err)
-	}
-
-	trustedRoot, err := sv.trustedRoot(ctx)
+	result, err := sv.verifyBundleResult(ctx, bundleJSON, digest, sanPattern)
 	if err != nil {
 		return nil, "", SignerIdentity{}, time.Time{}, err
-	}
-
-	// Build verification policy.
-	certID, err := verify.NewShortCertificateIdentity(
-		GithubActionsOIDCIssuer,
-		"", // issuerRegex
-		"", // sanValue
-		sanPattern,
-	)
-	if err != nil {
-		return nil, "", SignerIdentity{}, time.Time{}, fmt.Errorf("build cert identity: %w", err)
-	}
-
-	// Decode hex digest to bytes for WithArtifactDigest.
-	digestBytes, err := hex.DecodeString(digest)
-	if err != nil {
-		return nil, "", SignerIdentity{}, time.Time{}, fmt.Errorf("decode digest hex: %w", err)
-	}
-
-	// Configure verifier with SCT, transparency log, and observer timestamps.
-	sigVerifier, err := verify.NewVerifier(
-		trustedRoot,
-		verify.WithSignedCertificateTimestamps(1),
-		verify.WithTransparencyLog(1),
-		verify.WithObserverTimestamps(1),
-	)
-	if err != nil {
-		return nil, "", SignerIdentity{}, time.Time{}, fmt.Errorf("create signed entity verifier: %w", err)
-	}
-
-	// Verify the bundle.
-	result, err := sigVerifier.Verify(&b, verify.NewPolicy(
-		verify.WithArtifactDigest("sha256", digestBytes),
-		verify.WithCertificateIdentity(certID),
-	))
-	if err != nil {
-		return nil, "", SignerIdentity{}, time.Time{}, fmt.Errorf("DSSE bundle verification failed: %w", err)
-	}
-
-	// verify.WithCertificateIdentity requires a Fulcio cert to succeed, so
-	// a nil certificate on a verified result is a library invariant
-	// violation, not a legitimate raw-key signature: fail closed.
-	if result.Signature == nil || result.Signature.Certificate == nil {
-		return nil, "", SignerIdentity{}, time.Time{}, errors.New("verified bundle has no certificate identity")
 	}
 	signer = SignerIdentity{
 		OIDCIssuer: result.Signature.Certificate.Issuer,
@@ -248,18 +211,8 @@ func (sv *SigstoreVerifier) verifyBundle(ctx context.Context, bundleJSON []byte,
 		"san_pattern", sanPattern,
 	)
 
-	// Extract the verified statement.
-	statement := result.Statement
-	if statement == nil {
-		return nil, "", SignerIdentity{}, time.Time{}, errors.New("verified bundle has no in-toto statement")
-	}
-
-	if statement.GetPredicate() == nil {
-		return nil, "", SignerIdentity{}, time.Time{}, errors.New("verified statement has nil predicate")
-	}
-
 	// Marshal the protobuf Struct predicate to JSON bytes.
-	predicateJSON, err := protojson.Marshal(statement.GetPredicate())
+	predicateJSON, err := protojson.Marshal(result.Statement.GetPredicate())
 	if err != nil {
 		return nil, "", SignerIdentity{}, time.Time{}, fmt.Errorf("marshal predicate to JSON: %w", err)
 	}
@@ -273,7 +226,74 @@ func (sv *SigstoreVerifier) verifyBundle(ctx context.Context, bundleJSON []byte,
 			signedAt = ts.Timestamp
 		}
 	}
-	return predicateJSON, statement.GetPredicateType(), signer, signedAt, nil
+	return predicateJSON, result.Statement.GetPredicateType(), signer, signedAt, nil
+}
+
+// verifyBundleResult verifies a Sigstore DSSE bundle over the artifact
+// digest, signed by a GitHub Actions Fulcio certificate whose SAN matches
+// sanPattern, and returns the verification result. The result has a
+// certificate and an in-toto statement with a predicate.
+func (sv *SigstoreVerifier) verifyBundleResult(ctx context.Context, bundleJSON []byte, digest, sanPattern string) (*verify.VerificationResult, error) {
+	var b bundle.Bundle
+	if err := b.UnmarshalJSON(bundleJSON); err != nil {
+		return nil, fmt.Errorf("parse DSSE bundle: %w", err)
+	}
+
+	trustedRoot, err := sv.trustedRoot(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// Build verification policy.
+	certID, err := verify.NewShortCertificateIdentity(
+		GithubActionsOIDCIssuer,
+		"", // issuerRegex
+		"", // sanValue
+		sanPattern,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("build cert identity: %w", err)
+	}
+
+	// Decode hex digest to bytes for WithArtifactDigest.
+	digestBytes, err := hex.DecodeString(digest)
+	if err != nil {
+		return nil, fmt.Errorf("decode digest hex: %w", err)
+	}
+
+	// Configure verifier with SCT, transparency log, and observer timestamps.
+	sigVerifier, err := verify.NewVerifier(
+		trustedRoot,
+		verify.WithSignedCertificateTimestamps(1),
+		verify.WithTransparencyLog(1),
+		verify.WithObserverTimestamps(1),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create signed entity verifier: %w", err)
+	}
+
+	// Verify the bundle.
+	result, err := sigVerifier.Verify(&b, verify.NewPolicy(
+		verify.WithArtifactDigest("sha256", digestBytes),
+		verify.WithCertificateIdentity(certID),
+	))
+	if err != nil {
+		return nil, fmt.Errorf("DSSE bundle verification failed: %w", err)
+	}
+
+	// verify.WithCertificateIdentity requires a Fulcio cert to succeed, so
+	// a nil certificate on a verified result is a library invariant
+	// violation, not a legitimate raw-key signature: fail closed.
+	if result.Signature == nil || result.Signature.Certificate == nil {
+		return nil, errors.New("verified bundle has no certificate identity")
+	}
+	if result.Statement == nil {
+		return nil, errors.New("verified bundle has no in-toto statement")
+	}
+	if result.Statement.GetPredicate() == nil {
+		return nil, errors.New("verified statement has nil predicate")
+	}
+	return result, nil
 }
 
 // trustedRoot returns the Sigstore trusted root, fetching it through TUF on
