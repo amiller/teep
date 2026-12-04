@@ -135,6 +135,7 @@ type aciServiceCaps struct {
 	SupportedE2EEVersions                 []string `json:"supported_e2ee_versions"`
 	SupportedMultipartConstraintEndpoints []string `json:"supported_multipart_constraint_endpoints,omitempty"`
 	Serving                               string   `json:"serving"`
+	TEEOnly                               *bool    `json:"tee_only,omitempty"`
 }
 
 // servedKeyset returns attestation.workload_keyset of body as a generic
@@ -222,16 +223,18 @@ type aciKey struct {
 }
 
 // aciSourceProvenance holds the source_provenance object in ACI/1 responses.
-// ACI/1's supply-chain provenance is a git repo + commit; image_digest and
-// image_provenance are declared nullable because the gateway does not currently
-// publish them. These fields are not bound into the quote; the quote-bound
-// provenance is the gateway app_compose (evidence.app_compose), whose hash
-// the quote's MRConfigID and RTMR3 compose-hash event measure.
+// ACI/1's supply-chain provenance is a git repo + commit. image_digest is
+// nullable; image_provenance is null or, since Phala's gateway of 2026-12-04,
+// an object naming the launcher source, and build_output_sha256 appeared with
+// it. None of these is bound into the quote, so none is read by a check; the
+// quote-bound provenance is the gateway app_compose (evidence.app_compose),
+// whose hash the quote's MRConfigID and RTMR3 compose-hash event measure.
 type aciSourceProvenance struct {
-	RepoURL         string  `json:"repo_url"`
-	RepoCommit      string  `json:"repo_commit"`
-	ImageDigest     *string `json:"image_digest"`     // nullable
-	ImageProvenance *string `json:"image_provenance"` // nullable
+	RepoURL           string          `json:"repo_url"`
+	RepoCommit        string          `json:"repo_commit"`
+	ImageDigest       *string         `json:"image_digest"` // nullable
+	ImageProvenance   json.RawMessage `json:"image_provenance"`
+	BuildOutputSHA256 *string         `json:"build_output_sha256,omitempty"`
 }
 
 // aciKeyCustody holds the key_custody object in ACI/1 responses: the
