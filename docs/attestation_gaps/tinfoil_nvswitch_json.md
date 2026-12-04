@@ -231,6 +231,8 @@ compact bytes are used for both the hash and the response.
 
 Two attestation responses were fetched from
 `glm-5-2.tinfoil.containers.tinfoil.dev` (8-GPU Hopper TDX enclave).
+These results were not reproduced on 2026-11-15: teep refuses the
+superseded format, and on that date `tinfoil_v3_direct` was disabled.
 For each response, the NVSwitch JSON bytes were extracted from the raw
 HTTP response body and hashed with SHA-256. The computed hash was
 compared against the `report_data.nvswitch_evidence_hash` field.
@@ -436,10 +438,8 @@ preserves hardware-signed authentication of the TLS SPKI, HPKE key,
 nonce, and GPU evidence hash. The `nvswitch_binding` factor fails
 closed with a clear message indicating the server-side bug.
 
-**Post-fix enforcement:** Once the server-side fix is deployed, teep
-will automatically verify the NVSwitch evidence hash correctly (the
-`verifyNVSwitchEvidenceHash` check will pass, setting
-`nvswitch_bound=true` in the detail string). The `nvswitch_binding`
-factor will pass for 8-GPU Hopper enclaves. No teep code changes are
-required — the workaround automatically detects when the hash matches
-and sets `nvswitch_bound=true`.
+`nvswitch_binding` is in the default allow_fail lists of both Tinfoil
+providers. teep reads the GPU evidence of the current format
+(`nvidia-gpu-evidence/v1`) but not its NVSwitch evidence, and refuses an
+enclave that serves any other device evidence. With GPUs bound and no
+NVSwitch evidence, `nvswitch_binding` fails.
