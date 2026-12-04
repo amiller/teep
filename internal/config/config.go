@@ -696,12 +696,12 @@ func resolveProvider(name string, pc *ProviderConfig) *Provider {
 	}
 
 	return &Provider{
-		Name:        name,
-		BaseURL:     pc.BaseURL,
-		APIKey:      apiKey,
-		E2EE:        pc.E2EE,
-		E2EEVersion: pc.E2EEVersion,
-		Enclaves:    pc.Enclaves,
+		Name:               name,
+		BaseURL:            pc.BaseURL,
+		APIKey:             apiKey,
+		E2EE:               pc.E2EE,
+		E2EEVersion:        pc.E2EEVersion,
+		Enclaves:           pc.Enclaves,
 		ConfigProjectAllow: pc.ConfigProjectAllow,
 	}
 }
