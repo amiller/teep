@@ -182,37 +182,49 @@ const hkdfInfoEd25519 = "ed25519_encryption"
 //
 // HKDF info = "ed25519_encryption", no salt. Matches the NEAR AI protocol.
 func EncryptXChaCha20(plaintext []byte, recipientX25519Pub *ecdh.PublicKey) (string, error) {
+	wire, shared, err := sealXChaCha20(plaintext, recipientX25519Pub, nil)
+	clear(shared)
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(wire), nil
+}
+
+// sealXChaCha20 is EncryptXChaCha20 with additional data. It returns the raw
+// wire bytes and the X25519 shared secret, which E2EE v4 keys its response
+// from; the caller zeroes the secret.
+func sealXChaCha20(plaintext []byte, recipientX25519Pub *ecdh.PublicKey, aad []byte) (wire, shared []byte, err error) {
 	ephPriv, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
-		return "", fmt.Errorf("generate ephemeral x25519 key: %w", err)
+		return nil, nil, fmt.Errorf("generate ephemeral x25519 key: %w", err)
 	}
 
-	shared, err := ephPriv.ECDH(recipientX25519Pub)
+	shared, err = ephPriv.ECDH(recipientX25519Pub)
 	if err != nil {
-		return "", fmt.Errorf("x25519 ecdh: %w", err)
+		return nil, nil, fmt.Errorf("x25519 ecdh: %w", err)
 	}
 
 	key := deriveKeyEd25519(shared)
+	defer clear(key)
 
 	aead, err := chacha20poly1305.NewX(key)
 	if err != nil {
-		return "", fmt.Errorf("create xchacha20: %w", err)
+		clear(shared)
+		return nil, nil, fmt.Errorf("create xchacha20: %w", err)
 	}
 
 	nonce := make([]byte, chacha20poly1305.NonceSizeX) // 24 bytes
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return "", fmt.Errorf("generate nonce: %w", err)
+		clear(shared)
+		return nil, nil, fmt.Errorf("generate nonce: %w", err)
 	}
 
-	ct := aead.Seal(nil, nonce, plaintext, nil)
-
 	// Wire: ephemeral_pub(32) + nonce(24) + ciphertext+tag
-	wire := make([]byte, 0, 32+24+len(ct))
+	wire = make([]byte, 0, 32+24+len(plaintext)+chacha20poly1305.Overhead)
 	wire = append(wire, ephPriv.PublicKey().Bytes()...)
 	wire = append(wire, nonce...)
-	wire = append(wire, ct...)
-
-	return hex.EncodeToString(wire), nil
+	wire = aead.Seal(wire, nonce, plaintext, aad)
+	return wire, shared, nil
 }
 
 // DecryptXChaCha20 decrypts a hex-encoded NearCloud E2EE ciphertext using the
