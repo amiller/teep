@@ -79,7 +79,8 @@ const (
 )
 
 // v3ReleaseCollateral is the data of a "code" or "platform" collateral entry.
-// teep reads only the release name; it fetches the Sigstore bundle itself.
+// For v2 collateral teep reads only the release name and fetches the Sigstore
+// bundle itself; v3 collateral is verified from the bundle the entry carries.
 type v3ReleaseCollateral struct {
 	Repo           string          `json:"repo"`
 	Tag            string          `json:"tag"`
@@ -135,10 +136,7 @@ func readReleases(entries []v3Collateral) (code, platform attestation.TinfoilRel
 		if err := unmarshalCollateral(e, &c); err != nil {
 			return code, platform, err
 		}
-		if !isValidSigstoreRepo(c.Repo) || !releaseTagRE.MatchString(c.Tag) {
-			return code, platform, fmt.Errorf("tinfoil: collateral %q names an invalid release %q@%q", e.ID, c.Repo, c.Tag)
-		}
-		if err := checkLowerHex("collateral "+e.ID+" digest", c.Digest, hexFieldLen); err != nil {
+		if err := checkReleaseName(e.ID, &c); err != nil {
 			return code, platform, err
 		}
 		dst.Repo, dst.Tag, dst.Digest = c.Repo, c.Tag, c.Digest
@@ -170,12 +168,14 @@ var supersededMembers = []string{"report_data", "certificate", "signature", "cpu
 // section once and hashes those exact bytes into the CPU quote's REPORT_DATA,
 // so a verifier recovers them with a plain decode and never re-serializes.
 type v3Document struct {
-	Format         string         `json:"format"`
-	Challenge      v3Challenge    `json:"challenge"`
-	CPUEvidence    v3CPUEvidence  `json:"cpu_evidence"`
-	CryptoMaterial string         `json:"crypto_material"`
-	DeviceEvidence string         `json:"device_evidence"`
-	Collateral     []v3Collateral `json:"collateral"`
+	Format         string        `json:"format"`
+	Challenge      v3Challenge   `json:"challenge"`
+	CPUEvidence    v3CPUEvidence `json:"cpu_evidence"`
+	CryptoMaterial string        `json:"crypto_material"`
+	DeviceEvidence string        `json:"device_evidence"`
+	// CollateralFormat is absent from a document with v2 collateral.
+	CollateralFormat string         `json:"collateral_format,omitempty"`
+	Collateral       []v3Collateral `json:"collateral"`
 }
 
 // v3Challenge binds the document to the nonce the client chose.
@@ -272,7 +272,7 @@ func parseV3Document(body []byte) (*attestation.RawAttestation, error) {
 	if err := checkCollateral(doc.Collateral); err != nil {
 		return nil, err
 	}
-	codeRelease, platformRelease, err := readReleases(doc.Collateral)
+	codeRelease, platformRelease, configCollateral, err := readCollateral(doc.CollateralFormat, doc.Collateral)
 	if err != nil {
 		return nil, err
 	}
@@ -312,6 +312,7 @@ func parseV3Document(body []byte) (*attestation.RawAttestation, error) {
 		TinfoilChallengeReportData: doc.Challenge.ReportData,
 		TinfoilCodeRelease:         codeRelease,
 		TinfoilPlatformRelease:     platformRelease,
+		TinfoilConfig:              configCollateral,
 	}
 	if err := decodeCPUQuote(&doc, raw); err != nil {
 		return nil, err

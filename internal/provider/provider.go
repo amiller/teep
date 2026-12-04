@@ -212,6 +212,11 @@ type Provider struct {
 	// identity must be present in the verification report.
 	UsesTLSBinding bool
 
+	// ConfigProjectAllow, for tinfoil_v3_direct, maps an upstream model to the
+	// Tinfoil config projects that its enclaves may run.
+	// SEE: config.Provider.ConfigProjectAllow.
+	ConfigProjectAllow map[string][]string
+
 	// SupplyChainPolicy defines the allowed container image repos for this
 	// provider. Never nil on a constructed Provider: set a real policy, or
 	// attestation.NoSupplyChainPolicy() for a provider with no supply chain

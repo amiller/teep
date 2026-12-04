@@ -159,8 +159,11 @@ func (r *TDXPolicyResult) Err() error {
 
 // CheckTDXPolicy performs Tinfoil-specific TDX policy checks on the quote fields.
 // mrSeamAllow is the set of accepted MR_SEAM hex values (Intel TDX module hashes).
-// These checks are only applicable for the TDX platform.
-func CheckTDXPolicy(tdx *attestation.TDXVerifyResult, mrSeamAllow map[string]struct{}) *TDXPolicyResult {
+// configDigest is the SHA-256 of the config that a v3-collateral document
+// carries, which MR_CONFIG_ID must hold; nil for other documents, whose
+// MR_CONFIG_ID must be zero. These checks are only applicable for the TDX
+// platform.
+func CheckTDXPolicy(tdx *attestation.TDXVerifyResult, mrSeamAllow map[string]struct{}, configDigest []byte) *TDXPolicyResult {
 	result := &TDXPolicyResult{}
 
 	// TD_ATTRIBUTES must match expected value.
@@ -183,10 +186,7 @@ func CheckTDXPolicy(tdx *attestation.TDXVerifyResult, mrSeamAllow map[string]str
 		result.XFAMErr = fmt.Errorf("XFAM has %d bytes, want at least 8", len(tdx.XFAM))
 	}
 
-	// MR_CONFIG_ID must be all zeros.
-	if !isAllZeros(tdx.MRConfigID) {
-		result.MRConfigIDErr = fmt.Errorf("MR_CONFIG_ID is not all zeros: %s", hex.EncodeToString(tdx.MRConfigID))
-	}
+	result.MRConfigIDErr = checkConfigID(tdx.MRConfigID, configDigest)
 
 	// MR_OWNER must be all zeros.
 	if !isAllZeros(tdx.MROwner) {

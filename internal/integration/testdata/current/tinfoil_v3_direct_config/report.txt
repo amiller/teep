@@ -1,0 +1,58 @@
+Attestation Report: tinfoil_v3_direct / deepseek-v4-1-flash
+═══════════════════════════════════════════════════════════
+
+  Hardware:      intel-tdx
+  PPID:          a3f1c21f6f3f85ab...
+  Nonce source:  client
+
+Tier 1: Core Attestation
+  ✓ nonce_match                       nonce matches (64 hex chars) (client-supplied)  [ENFORCED]
+  ✓ tee_quote_present                 TDX quote present (10494 hex chars)  [ENFORCED]
+  ✓ tee_quote_structure               valid QuoteV4, MRTD: 68c097db7f1a2f33...  [ENFORCED]
+  ✓ tee_cert_chain                    certificate chain valid (Intel root CA)  [ENFORCED]
+  ✓ tee_quote_signature               quote signature verified  [ENFORCED]
+  ✓ tee_debug_disabled                debug bit is 0 (production enclave)  [ENFORCED]
+  ✓ tee_measurement                   TDX MRTD and RTMR0-3 match tinfoilsh/cvmimage@v0.15.5+gpu, MR_CONFIG_ID is the endorsed config eb7f44532ca39805  [ENFORCED]
+  ✓ tee_hardware_config               Tinfoil TDX policy: TD_ATTRIBUTES, XFAM, MR_SEAM, MR_CONFIG_ID, MR_OWNER, MR_OWNER_CONFIG, RTMR3, TEE_TCB_SVN all pass  [ENFORCED]
+  ✓ tee_boot_config                   hardware measurements matched entry "tinfoilsh/cvmimage@platform-v0.1.18 policy tdx-b200-1-5-20-prod (machine a3f1c21f6f3f85ab...; QE vendor, MR_SEAM, TD_ATTRIBUTES, XFAM, TEE_TCB_SVN match; minimum_tcb_evaluation_data_number 19 not compared)"  [ENFORCED]
+  ✓ signing_key_present               enclave pubkey present (0cabf82a8f...)  [ENFORCED]
+  ✓ response_schema                   attestation response matches expected schema  [ENFORCED]
+
+Tier 2: Binding & Crypto
+  ✓ tee_reportdata_binding            v3: reportdata_hash verified, nonce_bound=true, gpu_bound=true  [ENFORCED]
+  ✓ intel_pcs_collateral              Intel PCS collateral fetched (TCB status: UpToDate)  [ENFORCED]
+  ✓ tee_tcb_current                   TCB is UpToDate per Intel PCS  [ENFORCED]
+  ✓ tee_tcb_not_revoked               TCB status UpToDate is not Revoked  [ENFORCED]
+  ✓ nvidia_payload_present            NVIDIA payload present (48565 chars)  [ENFORCED]
+  ✓ nvidia_signature                  EAT: 4 GPU cert chains and SPDM ECDSA P-384 signatures verified (arch: BLACKWELL)  [ENFORCED]
+  ✓ nvidia_claims                     EAT: top-level nonce matches the client nonce (arch reported: BLACKWELL, 4 GPUs)  [ENFORCED]
+  ✓ nvidia_nonce_client_bound         EAT nonce matches client nonce (4 GPUs)  [ENFORCED]
+  ✓ nvidia_nras_verified              NRAS: true (JWT verified)  [ENFORCED]
+  ✓ e2ee_capable                      X25519 HPKE public key valid (32 bytes); EHBP E2EE key exchange possible  [ENFORCED]
+  ✗ e2ee_usable                       API key required ($TINFOIL_API_KEY) (enforced)  [ENFORCED]
+  — aci_key_custody                   not ACI/1 format
+  — aci_backend_named                 not ACI/1 format
+  — aci_session_verified              not the canonical ACI/1 report
+  — aci_receipt_verified              not the canonical ACI/1 report
+
+Tier 3: Supply Chain & Channel Integrity
+  ✓ tls_key_binding                   TLS transport SPKI bound to attestation  [ENFORCED]
+  ✓ cpu_gpu_chain                     GPU evidence hash verified in REPORTDATA  [ENFORCED]
+  ✗ nvswitch_binding                  the enclave serves no NVSwitch evidence; teep cannot check whether an NVSwitch fabric connects its GPUs  [ALLOWED]
+  ✓ measured_model_weights            model weights transitively authenticated via Sigstore + dm-verity code measurements  [ENFORCED]
+  ✓ build_transparency_log            config /tinfoil-inference/deepseek-v4-1-flash/v0.0.16 endorsed by https://registry.tinfoil.sh/scopes/public (approved 2026-12-02T23:19:13Z); runtime tinfoilsh/cvmimage@v0.15.5+gpu and 1 container build(s) verified, approvals fresh  [ENFORCED]
+  ✓ component_recognition             3 Tinfoil component repo(s) recognized (tinfoilsh/cvmimage, tinfoilsh/cvmimage, tinfoilsh/inference)  [ENFORCED]
+  ✓ provider_signer_recognition       Tinfoil signer recognized for tinfoilsh/cvmimage, tinfoilsh/cvmimage, tinfoilsh/inference  [ENFORCED]
+  ✓ component_signature_recognition   Tinfoil component signature policy matched for tinfoilsh/cvmimage, tinfoilsh/cvmimage, tinfoilsh/inference  [ENFORCED]
+  ✗ cpu_id_registry                   hardware not found in Proof of Cloud registry; paste intel_quote from --capture at proofofcloud.org to verify  [ALLOWED]
+  — compose_binding                   Tinfoil has no compose; covered by sigstore_code_verified and tee_measurement (the quote matches a Sigstore-signed release)
+  — sigstore_verification             Tinfoil publishes no per-image cosign signatures; the release, which pins the image digest, is checked by sigstore_code_verified
+  ✓ sigstore_code_verified            config /tinfoil-inference/deepseek-v4-1-flash/v0.0.16 endorsed by https://registry.tinfoil.sh/scopes/public (approved 2026-12-02T23:19:13Z); runtime tinfoilsh/cvmimage@v0.15.5+gpu and 1 container build(s) verified, approvals fresh  [ENFORCED]
+  — event_log_integrity               Tinfoil has no runtime event log (RTMR3 is zero, checked by tee_hardware_config); covered by sigstore_code_verified and tee_measurement
+  — compose_manager_quote             compose-manager attestation is NEAR-specific
+  — compose_manager_tcb               compose-manager attestation is NEAR-specific
+  — compose_manager_actions           compose-manager attestation is NEAR-specific
+
+Score: 29/32 passed, 0 skipped, 3 failed (1 enforced, 2 allowed), 10 n/a
+
+Run 'teep help tiers' for scoring or 'teep help factors' for details.

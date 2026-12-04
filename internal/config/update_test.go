@@ -348,3 +348,26 @@ func TestUpdateConfigEmptyPath(t *testing.T) {
 		t.Error("expected TOML output to contain mrseam_allow")
 	}
 }
+
+func TestUpdateConfigPreservesConfigProjectAllow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "teep.toml")
+	if err := os.WriteFile(path, []byte(`[providers.tinfoil_v3_direct]
+config_project_allow = { "m" = ["tinfoil-inference/m@v0.0.16"] }
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateConfig(path, "tinfoil_v3_direct", &ObservedMeasurements{MRTD: strings.Repeat("cd", 48)}); err != nil {
+		t.Fatalf("UpdateConfig: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f updateFile
+	if _, err := toml.Decode(string(data), &f); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Providers["tinfoil_v3_direct"].ConfigProjectAllow["m"]; len(got) != 1 || got[0] != "tinfoil-inference/m@v0.0.16" {
+		t.Errorf("config_project_allow lost: %v", got)
+	}
+}

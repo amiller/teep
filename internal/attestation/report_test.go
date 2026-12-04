@@ -4849,6 +4849,23 @@ func TestEvalMeasuredModelWeights_Tinfoil(t *testing.T) {
 		})
 		assertSingleFactor(t, evalMeasuredModelWeights(in), Fail)
 	})
+
+	// With v3 collateral the detail names the model packs of the endorsed
+	// config, and a config without one fails.
+	t.Run("config_collateral", func(t *testing.T) {
+		in := withCoreQuote(buildTinfoilInput(&TinfoilSupplyChainResult{
+			SigstoreVerified: true,
+			CodeMatch:        true,
+			WeightsDetail:    "the endorsed config names model pack(s) m",
+		}))
+		in.Raw.TinfoilConfig = &TinfoilConfigCollateral{}
+		f := assertSingleFactor(t, evalMeasuredModelWeights(in), Pass)
+		if f.Detail != in.TinfoilSC.WeightsDetail {
+			t.Errorf("detail %q", f.Detail)
+		}
+		in.TinfoilSC.WeightsDetail = ""
+		assertSingleFactor(t, evalMeasuredModelWeights(in), Fail)
+	})
 }
 
 func TestEvalTEEMeasurement_Tinfoil(t *testing.T) {

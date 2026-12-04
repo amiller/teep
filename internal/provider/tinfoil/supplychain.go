@@ -2,6 +2,7 @@ package tinfoil
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,19 +13,27 @@ import (
 )
 
 // VerifySupplyChain checks a Tinfoil enclave's quote against its signed
-// releases: the code release for RTMR1 and RTMR2 (TDX) or the launch
-// measurement (SEV-SNP), and, for TDX, the platform release for MRTD and
-// RTMR0. repo is the code repo the caller expects; the release the enclave
-// names in its collateral must be in it.
+// releases.
 //
-// now is the time freshness witnesses are checked against; zero means the wall
-// clock. With client nil (offline) it runs only the checks that need no
-// network: the GPU binding flags and the TDX policy.
+// For v2 collateral these are the code release for RTMR1 and RTMR2 (TDX) or
+// the launch measurement (SEV-SNP), and, for TDX, the platform release for
+// MRTD and RTMR0. repo is the code repo the caller expects; the release the
+// enclave names in its collateral must be in it.
+//
+// For v3 collateral these are the config that Tinfoil's registry endorses,
+// whose project must be in projects, the runtime release that the config
+// pins, for MRTD and RTMR0-3, and the platform release, which must endorse
+// the machine. MR_CONFIG_ID must be the SHA-256 of the config.
+//
+// now is the time freshness witnesses and approvals are checked against;
+// zero means the wall clock. With client nil (offline) it runs only the checks
+// that need no network: the GPU binding flags and the TDX policy.
 func VerifySupplyChain(
 	ctx context.Context,
 	client *http.Client,
 	raw *attestation.RawAttestation,
 	repo string,
+	projects []string,
 	tdx *attestation.TDXVerifyResult,
 	sev *attestation.SEVVerifyResult,
 	mrSeamAllow map[string]struct{},
@@ -47,10 +56,18 @@ func VerifySupplyChain(
 
 	tdxOK := tdx != nil && tdx.ParseErr == nil
 	if tdxOK {
-		pol := CheckTDXPolicy(tdx, mrSeamAllow)
+		var configDigest []byte
+		if raw.TinfoilConfig != nil {
+			sum := sha256.Sum256(raw.TinfoilConfig.Config)
+			configDigest = sum[:]
+		}
+		pol := CheckTDXPolicy(tdx, mrSeamAllow, configDigest)
 		result.TDXPolicyErr = pol.Err()
 		if result.TDXPolicyErr == nil {
-			result.TDXPolicyDetail = "Tinfoil TDX policy: TD_ATTRIBUTES, XFAM, MR_SEAM, MR registers, RTMR3, TEE_TCB_SVN all pass"
+			result.TDXPolicyDetail = "Tinfoil TDX policy: TD_ATTRIBUTES, XFAM, MR_SEAM, MR_CONFIG_ID, MR_OWNER, MR_OWNER_CONFIG, RTMR3, TEE_TCB_SVN all pass"
+			if configDigest != nil {
+				result.TDXPolicyDetail += fmt.Sprintf(" (MR_CONFIG_ID is the carried config %x; sigstore_code_verified authenticates it)", configDigest[:8])
+			}
 		} else {
 			result.TDXPolicyDetail = fmt.Sprintf("Tinfoil TDX policy checks failed: %v", result.TDXPolicyErr)
 		}
@@ -59,6 +76,14 @@ func VerifySupplyChain(
 		return result
 	}
 	sv := NewSigstoreVerifier(client)
+	if raw.TinfoilConfig != nil {
+		verifyConfigSupplyChain(ctx, sv, raw, projects, tdx, result, now)
+		return result
+	}
+	if len(projects) > 0 {
+		result.SigstoreErr = fmt.Errorf("config_project_allow pins %v, but the enclave serves v2 collateral, which names no config", projects)
+		return result
+	}
 
 	code := raw.TinfoilCodeRelease
 	predicateBytes, predicateType, signer, err := verifyNamedRelease(ctx, sv, code, "code", repo, now)

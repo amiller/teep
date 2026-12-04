@@ -929,6 +929,7 @@ func fromConfig(
 	case "tinfoil_v3_direct":
 		resolver := tinfoil.NewDirectResolver(cp.APIKey, offline)
 		resolver.RestrictEnclaves(cp.Enclaves)
+		p.ConfigProjectAllow = cp.ConfigProjectAllow
 		p.BaseURL = tinfoil.DefaultBaseURL // fallback for model discovery
 		p.ChatPath = "/v1/chat/completions"
 		p.EmbeddingsPath = "/v1/embeddings"
@@ -1497,7 +1498,8 @@ func (s *Server) verifyTinfoilSupplyChain(
 		}, 0
 	}
 	start := time.Now()
-	result := tinfoil.VerifySupplyChain(ctx, s.attestClient, raw, sigstoreRepo, tdxResult, sevResult, prov.MeasurementPolicy.MRSeamAllow, time.Time{})
+	result := tinfoil.VerifySupplyChain(ctx, s.attestClient, raw, sigstoreRepo, prov.ConfigProjectAllow[upstreamModel],
+		tdxResult, sevResult, prov.MeasurementPolicy.MRSeamAllow, time.Time{})
 	return result, time.Since(start)
 }
 
