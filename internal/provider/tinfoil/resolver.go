@@ -60,11 +60,12 @@ func PromptCacheKeyFromContext(ctx context.Context) string {
 
 // proxyResponse is the JSON response from /.well-known/tinfoil-proxy.
 type proxyResponse struct {
-	Attempted string                `json:"attempted"`
-	Errors    any                   `json:"errors"`
-	Models    map[string]proxyModel `json:"models"`
-	Updated   string                `json:"updated"`
-	Version   string                `json:"version"`
+	Attempted  string                `json:"attempted"`
+	Errors     any                   `json:"errors"`
+	Models     map[string]proxyModel `json:"models"`
+	ObservedAt string                `json:"observed_at,omitempty"`
+	Updated    string                `json:"updated"`
+	Version    string                `json:"version"`
 }
 
 // proxyModel is a single model entry in the proxy response.
@@ -73,7 +74,14 @@ type proxyModel struct {
 	Tag         string                  `json:"tag"`
 	Measurement any                     `json:"measurement"`
 	Enclaves    map[string]proxyEnclave `json:"enclaves"`
-	Overload    any                     `json:"overload"`
+	Overload    any                     `json:"overload,omitempty"`
+	// Project and Revision name the config that a model's enclaves run with
+	// v3 collateral. The router is not trusted: teep pins the project in
+	// config_project_allow and verifies the config endorsement.
+	Project      string `json:"project,omitempty"`
+	Revision     string `json:"revision,omitempty"`
+	CacheRoute   any    `json:"cache_route,omitempty"`
+	Verification any    `json:"verification,omitempty"`
 }
 
 // proxyEnclave is a single backend enclave for a model.
@@ -319,10 +327,11 @@ func (r *DirectResolver) refresh(ctx context.Context) error {
 	}
 
 	mapping := make(map[string]ModelMapping, len(pr.Models))
-	for model, pm := range pr.Models {
+	for model := range pr.Models {
 		if model == "" {
 			continue
 		}
+		pm := pr.Models[model]
 		// Collect all valid enclave domains for this model. The proxy
 		// endpoint may list multiple enclaves for load balancing.
 		// Domains are sorted lexicographically for deterministic
