@@ -82,7 +82,7 @@ integration-tinfoil-fixture: ## Run Tinfoil cloud fixture integration test (no A
 	go test -v -race -timeout 60s -run TestIntegration_Tinfoil_Fixture$$ ./internal/integration/
 
 integration-tinfoil-direct-fixture: ## Run Tinfoil direct fixture integration test (no API key needed)
-	go test -v -race -timeout 60s -run TestIntegration_TinfoilDirect_Fixture ./internal/integration/
+	go test -v -race -timeout 60s -run 'TestIntegration_TinfoilDirect(Config)?_Fixture' ./internal/integration/
 
 vet: ## Run go vet
 	go vet ./cmd/... ./internal/...

@@ -107,7 +107,7 @@ structured field (i.e., any non-V3 response).
 | Connection model | Standard TLS with SPKI pinning to per-model inference enclave |
 | Attestation endpoint | `GET /.well-known/tinfoil-attestation?nonce=<64hex>` on the **inference** enclave |
 | Transport | Pooled HTTP client with per-route attested SPKI handshake verification |
-| Supply chain | Sigstore DSSE bundles fetched through `github-proxy.tinfoil.sh` for the per-model inference repo |
+| Supply chain | Sigstore DSSE bundles fetched through `github-proxy.tinfoil.sh` for the per-model inference repo (v2 collateral), or the registry-endorsed config and the runtime that the enclave carries (v3 collateral, SEE: Config Collateral) |
 | Hardware platforms | Intel TDX and AMD SEV-SNP (multi-platform code measurements) |
 | GPU support | NVIDIA H100/H200 (Hopper), Blackwell; 1-GPU and 8-GPU (HGX) configurations |
 | TEE.fail mitigation | None (same as all current providers) |
@@ -1730,7 +1730,94 @@ factors shared with compose-based providers:
 
 The current recognized Tinfoil component set is
 `tinfoilsh/confidential-model-router`, any `tinfoilsh/confidential-*`
-per-model repo, and `tinfoilsh/cvmimage`.
+per-model repo, `tinfoilsh/cvmimage` and `tinfoilsh/inference`.
+
+#### Config Collateral (`collateral_format` v3)
+
+An enclave that runs a config endorsed by Tinfoil's config registry serves a
+document with
+`"collateral_format": "https://tinfoil.sh/predicate/attestation-collaterals/v3"`
+(for example `deepseek-v4-1-flash-inf16-0` on 2026-12-04). Proxy discovery
+then reports a `project` and `revision` for the model. The collateral names no
+code release. It carries the config that the enclave
+runs, endorsed by Tinfoil's config registry, and the runtime image that the
+config pins. A document without the member carries the v2 collateral of the
+steps above. teep refuses a document that mixes the two: a `code` or
+`code-freshness` entry under v3, or a config, runtime or approval entry under
+v2.
+
+| Entry | Format | Data |
+|---|---|---|
+| `tinfoil-config` | `collateral/config-endorsement/v2` | `config_base64`, `endorsement_ref`, `issuer_certificate_der`, `sigstore_bundle` |
+| `runtime` | `collateral/igvm-runtime/v1` | `repo`, `tag`, `digest`, `manifest_base64`, `sigstore_bundle` |
+| `runtime-freshness`, `platform-freshness` | `collateral/artifact-freshness/v1` | `sigstore_bundle` of a Tinfoil approval |
+| `platform` | `collateral/sigstore-platform/v1` | as in v2 |
+| `container:sha256:<digest>` | `collateral/container-provenance/v1` | `digest`, `sigstore_bundle` |
+
+teep verifies the collateral with no network access other than the Sigstore
+trusted root. The steps, in order:
+
+1. **Config endorsement.** The bundle is a v0.3 DSSE bundle with one
+   signature, Rekor v2 inclusion proofs and one RFC 3161 signature timestamp
+   from Sigstore's timestamp authority. Its signing certificate is a
+   code-signing certificate of at most 10 minutes, with one critical URI SAN,
+   that the registry root certificate `issuer_certificate_der` issues. The
+   root must be self-signed with the Tinfoil signing key, which teep pins by
+   the SHA-256 of its SubjectPublicKeyInfo
+   (`278fddc22c6778ebd43c4122cc5dd619c4622cea50bf393929df1384008b2bad`).
+   The URI SAN and the statement's `predicate.scope` must both be
+   `https://registry.tinfoil.sh/scopes/public`.
+2. **Config identity.** The statement's subject name is
+   `/org/project/revision`. `org/project` must be in
+   `config_project_allow` of `[providers.tinfoil_v3_direct]` for the model, either alone (any revision) or
+   as `org/project@revision`. The subject digest must be the SHA-256 of the
+   config bytes, and `endorsement_ref` the SHA-256 of the DSSE
+   pre-authentication encoding of the statement.
+3. **Config freshness.** `predicate.freshness.rfc3161Timestamp` is a
+   timestamp of Sigstore's timestamp authority (policy OID
+   `1.3.6.1.4.1.57264.2`) over `tinfoil-config-freshness/v2\0` and the
+   RFC 8785 form of the statement without `predicate.freshness`. It must be at
+   most 7 days old and no later than the signature timestamp plus one minute.
+4. **Container builds.** For every container of the config with a
+   `provenance.github` requirement, the enclave must serve a build attestation
+   of the image digest: SLSA v1 provenance from a GitHub-hosted run of the
+   named workflow, repository, repository ID, ref and commit. An unknown
+   provenance requirement fails.
+5. **Runtime.** The config's `cvm-version` pins the runtime tag and manifest
+   digest, and must equal the endorsement's `predicate.runtime`. The manifest
+   must have that SHA-256, SLSA v1 provenance from
+   `tinfoilsh/cvmimage/.github/workflows/release.yml` at the release tag
+   (GitHub repository and owner IDs pinned), one subject named
+   `tinfoil-inference-<tag>-manifest.json`, and a Tinfoil approval
+   (`runtime-freshness`) at most 7 days old. The approval is a Rekor-logged
+   DSSE statement signed with the pinned Tinfoil key.
+6. **Quote.** MRTD and RTMR0-3 must equal the manifest's `tdx_launch`
+   values, and MR_CONFIG_ID must be the SHA-256 of the config followed by 16
+   zero bytes.
+7. **Platform.** The `platform` release must have provenance from
+   `platform-release.yml`, a `platform-endorsements/v2` predicate and a Tinfoil
+   approval (`platform-freshness`). The quote's PPID must be one of its
+   machines, and the quote must meet that machine's TDX policy: QE vendor ID,
+   MR_SEAM, TD_ATTRIBUTES, XFAM and minimum TEE_TCB_SVN. teep does not compare
+   `minimum_tcb_evaluation_data_number`, because it does not read the
+   evaluation data number of the Intel collateral it fetches.
+
+The approvals are valid for 7 days. The details of `sigstore_code_verified`
+and `tee_boot_config` give the time until which the oldest approval is valid;
+after it the enclave fails until it serves new approvals.
+
+Steps 1-5 set `sigstore_code_verified` and `build_transparency_log`; step 6
+sets `tee_measurement` and, for MR_CONFIG_ID, `tee_hardware_config`; step 7
+sets `tee_boot_config`. `measured_model_weights` names the model packs of the
+endorsed config. A document with v3 collateral and no pinned project for the
+model fails these factors. A pinned model whose enclave serves v2 collateral
+fails `sigstore_code_verified`. teep verifies v3 collateral only for TDX
+quotes.
+
+tinfoil-go `verify.VerifyV3At` is the reference implementation. The fixture
+`internal/integration/testdata/current/tinfoil_v3_direct_config` and the
+tests in `internal/provider/tinfoil/configverify_test.go` follow the cases on
+which both reject the same document.
 
 ### Hardware Measurement Verification (TDX Only)
 

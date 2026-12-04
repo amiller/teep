@@ -52,7 +52,7 @@ The gap manifests differently across provider architectures:
 
 - **Sek8s (Chutes)**: The cosign admission controller verifies container images inside the TEE, and the LUKS-encrypted root filesystem prevents boot-time substitution. Weights are downloaded by the inference engine inside the already-measured TEE. See [sek8s_integrity.md](sek8s_integrity.md) for the full Chutes-specific analysis.
 
-- **Tinfoil**: Tinfoil closes the model weight gap by design using dm-verity attested model volumes. The dm-verity root hash is pinned in a measured configuration whose SHA-256 is embedded in the kernel command line (measured into RTMR2). See [dm-verity attested model volumes (Tinfoil V3)](#dm-verity-attested-model-volumes-tinfoil-v3) in Remediation.
+- **Tinfoil**: Tinfoil closes the model weight gap by design using dm-verity attested model volumes. The dm-verity root hash is pinned in a measured configuration whose SHA-256 is embedded in the kernel command line (measured into RTMR2), or, for an enclave that serves v3 collateral, is MR_CONFIG_ID of the quote and is endorsed by Tinfoil's config registry. See [dm-verity attested model volumes (Tinfoil V3)](#dm-verity-attested-model-volumes-tinfoil-v3) in Remediation.
 
 ---
 
