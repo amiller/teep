@@ -125,6 +125,20 @@ func TestIntegration_NearCloud(t *testing.T) {
 	t.Run("E2EENonStreamMultimodalContentArray", func(t *testing.T) { runNearCloudE2EENonStreamMultimodalContentArray(t, encrypted.URL) })
 }
 
+// TestIntegration_NearCloudV4 runs the E2EE chat tests over NEAR E2EE v4.
+func TestIntegration_NearCloudV4(t *testing.T) {
+	skipNearCloudIntegration(t)
+	cfg := integrationNearCloudE2EEConfig(t)
+	cfg.Providers["nearcloud"].E2EEVersion = 4
+	encrypted := newProxyServer(t, cfg)
+
+	t.Run("E2EEStreaming", func(t *testing.T) { runNearCloudE2EEStreaming(t, encrypted.URL) })
+	t.Run("E2EENonStream", func(t *testing.T) { runNearCloudE2EENonStream(t, encrypted.URL) })
+	t.Run("AttestationReport", func(t *testing.T) { runNearCloudAttestationReport(t, encrypted.URL) })
+	t.Run("E2EEStreamingWithTools", func(t *testing.T) { runNearCloudE2EEStreamingWithTools(t, encrypted.URL) })
+	t.Run("E2EENonStreamWithTools", func(t *testing.T) { runNearCloudE2EENonStreamWithTools(t, encrypted.URL) })
+}
+
 func runNearCloudGLMReasoning(t *testing.T, plainURL, e2eeURL string) {
 	t.Helper()
 	const model = "nearcloud:z-ai/glm-5.3-flash"

@@ -103,3 +103,54 @@ func TestNearCloudPreparationBothModes(t *testing.T) {
 		t.Fatal("accepted zero validated routing key")
 	}
 }
+
+// TestNearCloudV4Preparation sends the v4 envelope with the v4 headers only,
+// and refuses endpoints that v4 does not cover through the gateway.
+func TestNearCloudV4Preparation(t *testing.T) {
+	private := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	defer clear(private)
+	key := hex.EncodeToString(private.Public().(ed25519.PublicKey))
+	route, err := provider.NewResolvedRoute("https://cloud-api.near.ai", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modelKey, err := e2ee.ParseNearModelKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prov := &provider.Provider{Name: "nearcloud", E2EE: true, Encryptor: nearcloud.NewEncryptor(4), Preparer: nearcloud.NewPreparer("test")}
+	req, result, err := provider.PrepareInference(t.Context(), prov, route, &provider.InferenceInput{Body: []byte(`{"model":"model","stream":true,"messages":[{"role":"user","content":"hello"}]}`), ModelKey: modelKey, Path: "/v1/chat/completions", ContentType: "application/json", Stream: true, Endpoint: e2ee.EndpointChat})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e2ee.ZeroSessions(result.Session, result.Chutes, result.EHBP)
+	v4, ok := result.Session.(*e2ee.NearV4Session)
+	if !ok {
+		t.Fatalf("session %T", result.Session)
+	}
+	for name, want := range map[string]string{"X-Encryption-Version": "4", "X-Signing-Algo": "ed25519", "X-Client-Pub-Key": v4.ClientEd25519PubHex(), "X-Model-Pub-Key": key, "X-No-Aliasing": "true", "X-Encrypt-All-Fields": "", "Authorization": "Bearer test"} {
+		if got := req.Header.Get(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	if strings.Contains(string(result.Body), "hello") {
+		t.Error("prompt left the envelope")
+	}
+	if _, _, err := provider.PrepareInference(t.Context(), prov, route, &provider.InferenceInput{Body: []byte(`{"model":"model","messages":[]}`), ModelKey: modelKey, Path: "/v1/chat/completions", ContentType: "application/json", Stream: true, Endpoint: e2ee.EndpointChat}); err == nil {
+		t.Error("prepared a request whose stream flag differs from the envelope")
+	}
+	for _, endpoint := range []e2ee.EndpointType{e2ee.EndpointCompletions, e2ee.EndpointResponses, e2ee.EndpointAudio, e2ee.EndpointImagesEdits, e2ee.EndpointPrivacy} {
+		if prov.Encryptor.CoversE2EE(endpoint) {
+			t.Errorf("v4 covers %s", endpoint)
+		}
+	}
+	// The v2 preparer refuses a v4 session's headers.
+	headers := http.Header{"X-Signing-Algo": {"ed25519"}, "X-Client-Pub-Key": {v4.ClientEd25519PubHex()}, "X-Encryption-Version": {"4"}}
+	if err := neardirect.NewPreparer("test").PrepareRequest(httptest.NewRequest(http.MethodPost, "https://x/v1/chat/completions", http.NoBody), headers, nil, true, "/v1/chat/completions", provider.PreparationData{}); err == nil {
+		t.Error("neardirect accepted v4 headers")
+	}
+	headers.Set("X-Encrypt-All-Fields", "true")
+	if err := nearcloud.NewPreparer("test").PrepareRequest(httptest.NewRequest(http.MethodPost, "https://x/v1/chat/completions", http.NoBody), headers, nil, true, "/v1/chat/completions", provider.PreparationData{ModelKey: modelKey}); err == nil {
+		t.Error("nearcloud accepted v4 with field-level headers")
+	}
+}

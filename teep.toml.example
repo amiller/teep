@@ -30,6 +30,9 @@ api_key_env = "NEARAI_API_KEY"
 base_url = "https://cloud-api.near.ai"
 api_key_env = "NEARAI_API_KEY"
 e2ee = true
+# Optional: NEAR E2EE v4, whole-body encryption with authenticated response
+# frames. NEAR retires its Direct endpoints on 18 Dec 2026.
+# e2ee_version = 4
 
 [providers.nanogpt]
 base_url = "https://nano-gpt.com/api"

@@ -108,13 +108,16 @@ func ProviderDefaultAllowFail() map[string][]string {
 // Either APIKey or APIKeyEnv must be set; APIKeyEnv takes precedence if both
 // are present. The resolved key is exposed via the Provider struct, not here.
 type ProviderConfig struct {
-	APIKey    string       `toml:"api_key"`
-	APIKeyEnv string       `toml:"api_key_env"`
-	BaseURL   string       `toml:"base_url"`
-	E2EE      bool         `toml:"e2ee"`
-	AllowFail []string     `toml:"allow_fail"`
-	Enclaves  []string     `toml:"enclaves"`
-	Policy    PolicyConfig `toml:"policy"`
+	APIKey    string `toml:"api_key"`
+	APIKeyEnv string `toml:"api_key_env"`
+	BaseURL   string `toml:"base_url"`
+	E2EE      bool   `toml:"e2ee"`
+	// E2EEVersion selects NEAR E2EE v4 for nearcloud (e2ee_version = 4).
+	// Absent keeps the default protocol.
+	E2EEVersion int          `toml:"e2ee_version"`
+	AllowFail   []string     `toml:"allow_fail"`
+	Enclaves    []string     `toml:"enclaves"`
+	Policy      PolicyConfig `toml:"policy"`
 }
 
 // PolicyConfig holds the optional [policy] section from the TOML file.
@@ -159,6 +162,8 @@ type Provider struct {
 	BaseURL string
 	APIKey  string
 	E2EE    bool
+	// E2EEVersion is 4 for NEAR E2EE v4 on nearcloud, else 0.
+	E2EEVersion int
 
 	// Enclaves, for tinfoil_v3_direct, restricts requests to these enclave
 	// domains of the model. Empty means every enclave Tinfoil lists.
@@ -367,6 +372,9 @@ func loadTOML(cfg *Config, path string) error {
 		cfg.Providers[name] = p
 		if meta.IsDefined("providers", name, "enclaves") && name != "tinfoil_v3_direct" {
 			return fmt.Errorf("providers.%s.enclaves: only tinfoil_v3_direct selects enclaves", name)
+		}
+		if meta.IsDefined("providers", name, "e2ee_version") && (name != "nearcloud" || pc.E2EEVersion != 4 || !pc.E2EE) {
+			return fmt.Errorf("providers.%s.e2ee_version: only nearcloud with e2ee = true selects a version, and the only version is 4", name)
 		}
 
 		// Parse per-provider allow_fail list.
@@ -647,11 +655,12 @@ func resolveProvider(name string, pc *ProviderConfig) *Provider {
 	}
 
 	return &Provider{
-		Name:     name,
-		BaseURL:  pc.BaseURL,
-		APIKey:   apiKey,
-		E2EE:     pc.E2EE,
-		Enclaves: pc.Enclaves,
+		Name:        name,
+		BaseURL:     pc.BaseURL,
+		APIKey:      apiKey,
+		E2EE:        pc.E2EE,
+		E2EEVersion: pc.E2EEVersion,
+		Enclaves:    pc.Enclaves,
 	}
 }
 

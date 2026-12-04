@@ -58,6 +58,10 @@ func PrepareInference(ctx context.Context, prov *Provider, route ResolvedRoute, 
 		if err != nil {
 			return nil, e2ee.EncryptResult{}, err
 		}
+		if v4, ok := encrypted.Session.(*e2ee.NearV4Session); ok && v4.Stream() != input.Stream {
+			v4.Zero()
+			return nil, e2ee.EncryptResult{}, errors.New("NEAR E2EE v4 stream flag differs from the request")
+		}
 	}
 	req, err := prepareInferenceRequest(ctx, prov, route, input, encrypted)
 	if err != nil {
@@ -162,6 +166,11 @@ func PrepareInferenceHeaders(req *http.Request, prov *Provider, session e2ee.Dec
 		e2eeHeaders.Set("X-Client-Pub-Key", s.ClientEd25519PubHex())
 		e2eeHeaders.Set("X-Encryption-Version", "2")
 		e2eeHeaders.Set("X-Encrypt-All-Fields", "true")
+	case *e2ee.NearV4Session:
+		e2eeHeaders = make(http.Header)
+		e2eeHeaders.Set("X-Signing-Algo", "ed25519")
+		e2eeHeaders.Set("X-Client-Pub-Key", s.ClientEd25519PubHex())
+		e2eeHeaders.Set("X-Encryption-Version", "4")
 	}
 	return prov.Preparer.PrepareRequest(req, e2eeHeaders, meta, stream, endpointPath, authenticated)
 }
